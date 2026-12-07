@@ -1,72 +1,79 @@
 {
-  "generated_at": "2026-11-03T16:08:58Z",
-  "latest_version": "1.2",
-  "latest_tag": "v1.2",
+  "generated_at": "2026-12-07T13:23:01Z",
+  "latest_version": "1.3",
+  "latest_tag": "v1.3",
   "platforms": {
     "ps5": {
-      "version": "1.2",
-      "tag": "v1.2",
-      "published_at": "2026-11-03T16:08:39Z",
-      "file": "chiral-ftp-ps5-1.2.zip",
-      "size": 5332956,
-      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.2/chiral-ftp-ps5-1.2.zip"
+      "version": "1.3",
+      "tag": "v1.3",
+      "published_at": "2026-12-07T13:22:52Z",
+      "file": "chiral-ftp-ps5-1.3.zip",
+      "size": 5349500,
+      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.3/chiral-ftp-ps5-1.3.zip"
     },
     "switch": {
-      "version": "1.2",
-      "tag": "v1.2",
-      "published_at": "2026-11-03T16:08:39Z",
+      "version": "1.3",
+      "tag": "v1.3",
+      "published_at": "2026-12-07T13:22:52Z",
       "file": "chiral-ftp.nro",
-      "size": 4462223,
-      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.2/chiral-ftp.nro"
+      "size": 4494991,
+      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.3/chiral-ftp.nro"
     },
-    "switch2": null,
+    "switch2": {
+      "version": "1.3",
+      "tag": "v1.3",
+      "published_at": "2026-12-07T13:22:52Z",
+      "file": "chiral-ftp-switch2.nro",
+      "size": 4281999,
+      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.3/chiral-ftp-switch2.nro"
+    },
     "android": {
-      "version": "1.2",
-      "tag": "v1.2",
-      "published_at": "2026-11-03T16:08:39Z",
-      "file": "chiral-ftp-1.2-android.apk",
-      "size": 9658832,
-      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.2/chiral-ftp-1.2-android.apk"
+      "version": "1.3",
+      "tag": "v1.3",
+      "published_at": "2026-12-07T13:22:52Z",
+      "file": "chiral-ftp-1.3-android.apk",
+      "size": 9712732,
+      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.3/chiral-ftp-1.3-android.apk"
     },
     "mac": {
-      "version": "1.2",
-      "tag": "v1.2",
-      "published_at": "2026-11-03T16:08:39Z",
-      "file": "chiral-ftp-1.2.dmg",
-      "size": 9769741,
-      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.2/chiral-ftp-1.2.dmg"
+      "version": "1.3",
+      "tag": "v1.3",
+      "published_at": "2026-12-07T13:22:52Z",
+      "file": "chiral-ftp-1.3.dmg",
+      "size": 9790073,
+      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.3/chiral-ftp-1.3.dmg"
     },
     "windows-x64": {
-      "version": "1.2",
-      "tag": "v1.2",
-      "published_at": "2026-11-03T16:08:39Z",
-      "file": "chiral-ftp-1.2-windows-x64.exe",
-      "size": 20735488,
-      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.2/chiral-ftp-1.2-windows-x64.exe"
+      "version": "1.3",
+      "tag": "v1.3",
+      "published_at": "2026-12-07T13:22:52Z",
+      "file": "chiral-ftp-1.3-windows-x64.exe",
+      "size": 22725120,
+      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.3/chiral-ftp-1.3-windows-x64.exe"
     },
     "windows-arm64": {
-      "version": "1.2",
-      "tag": "v1.2",
-      "published_at": "2026-11-03T16:08:39Z",
-      "file": "chiral-ftp-1.2-windows-x64.exe",
-      "size": 20735488,
-      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.2/chiral-ftp-1.2-windows-x64.exe"
+      "version": "1.3",
+      "tag": "v1.3",
+      "published_at": "2026-12-07T13:22:52Z",
+      "file": "chiral-ftp-1.3-windows-x64.exe",
+      "size": 22725120,
+      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.3/chiral-ftp-1.3-windows-x64.exe"
     },
     "linux-x86_64": {
-      "version": "1.2",
-      "tag": "v1.2",
-      "published_at": "2026-11-03T16:08:39Z",
-      "file": "chiral-ftp-1.2-x86_64.AppImage",
-      "size": 11110904,
-      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.2/chiral-ftp-1.2-x86_64.AppImage"
+      "version": "1.3",
+      "tag": "v1.3",
+      "published_at": "2026-12-07T13:22:52Z",
+      "file": "chiral-ftp-1.3-x86_64.AppImage",
+      "size": 11123192,
+      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.3/chiral-ftp-1.3-x86_64.AppImage"
     },
     "linux-aarch64": {
-      "version": "1.2",
-      "tag": "v1.2",
-      "published_at": "2026-11-03T16:08:39Z",
-      "file": "chiral-ftp-1.2-aarch64.AppImage",
-      "size": 10729992,
-      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.2/chiral-ftp-1.2-aarch64.AppImage"
+      "version": "1.3",
+      "tag": "v1.3",
+      "published_at": "2026-12-07T13:22:52Z",
+      "file": "chiral-ftp-1.3-aarch64.AppImage",
+      "size": 10746376,
+      "url": "https://github.com/Herbrax/Chiral-FTP/releases/download/v1.3/chiral-ftp-1.3-aarch64.AppImage"
     }
   }
 }

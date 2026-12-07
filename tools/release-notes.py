@@ -72,8 +72,8 @@ if "chiral-ftp-switch2.nro" in present:
 2. Copy it into `/switch` on your SD card.
 3. Start it from hbmenu.
 
-The Switch 2 build is new: if something doesn't work, please say so on
-GitHub. Your settings and saved sites stay in `/switch/chiral-ftp`.
+Updating: chiral-ftp offers new versions itself, or replace the `.nro`.
+Your settings and saved sites stay in `/switch/chiral-ftp`.
 """
 apks = [f for f in present if f.endswith(".apk")]
 if apks:

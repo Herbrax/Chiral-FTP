@@ -1,0 +1,115 @@
+# The Switch 2 .nro (make PLATFORM=switch2): devkitPro's container with
+# ounce-devkit's libounce added, as ounce-devkit's own Docker image does it.
+# Runs on a push to dev and by hand, with the .nro attached to the run.
+# New Release doesn't build it yet.
+name: Switch 2
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build, such as 1.3 (empty: the Makefile's)"
+        type: string
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
+      ref:  # what to build, when it isn't what the run started from
+        type: string
+        default: ""
+  push:
+    branches: [dev]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "tools/latest-version.py"
+      - "tools/release-notes.py"
+      - ".github/workflows/latest-version.yml"
+      - ".github/workflows/new-release.yml"
+# A newer push replaces this build; a release or a run by hand is never replaced.
+concurrency:
+  group: switch2-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+permissions:
+  contents: read
+env:
+  # ounce-devkit's install.sh at this commit, checked before it runs. It adds
+  # the [ounce] repository (pkg.ouncebrew.org) after checking its signing key's
+  # fingerprint, and installs libounce, ouncevk and libkaihen.
+  OUNCE_DEVKIT_COMMIT: 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b
+  OUNCE_INSTALL_SHA256: 802206c5436ff768344680d119a3e7df2318efcc86680772a98e2f770be8b922
+jobs:
+  switch2:
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkita64:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # devkitPro's package server sometimes refuses GitHub's machines (HTTP 403
+      # from its Cloudflare). So the packages a run downloads are kept, and the
+      # next run installs those rather than asking the server again.
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/dkp-cache
+          key: switch2-dkp-${{ github.run_id }}
+          restore-keys: switch2-dkp-
+      - name: Packages
+        run: |
+          apt-get update
+          apt-get install -y git curl make gcc python3
+          # switch-dev is a group: -Q doesn't know it, -Qg does. No NTFS-3G or
+          # lwext4: the Switch 2's USB drives are usbfs2rw's (FAT and exFAT).
+          group="switch-dev"
+          pkgs="switch-libssh2 switch-mbedtls switch-zlib dkp-toolchain-vars switch-curl"
+          have() { dkp-pacman -Qg $group > /dev/null 2>&1 && dkp-pacman -Q $pkgs > /dev/null 2>&1; }
+          mkdir -p /tmp/dkp-cache
+          # 1. Already in the image.
+          if have; then echo "all in the image"; exit 0; fi
+          # 2. The last run's packages, without the server.
+          if ls /tmp/dkp-cache/*.pkg.tar.* > /dev/null 2>&1 &&
+             dkp-pacman -U --noconfirm --needed /tmp/dkp-cache/*.pkg.tar.* &&
+             have; then
+            echo "installed from the cache"; exit 0
+          fi
+          # 3. The server, three times at most.
+          for attempt in 1 2 3; do
+            dkp-pacman -Sy --noconfirm --needed --cachedir /tmp/dkp-cache $group $pkgs && break
+            echo "::warning::pkg.devkitpro.org refused (attempt $attempt)"
+            sleep $((attempt * 30))
+          done
+          dkp-pacman -Q $pkgs && dkp-pacman -Qg $group > /dev/null
+      - name: ounce-devkit
+        run: |
+          curl -fsSL -o /tmp/ounce-install.sh \
+            "https://raw.githubusercontent.com/ouncebrew/ounce-devkit/$OUNCE_DEVKIT_COMMIT/install.sh"
+          echo "$OUNCE_INSTALL_SHA256  /tmp/ounce-install.sh" | sha256sum -c -
+          # Its -Sy reads devkitPro's package lists too, which may refuse (above).
+          for attempt in 1 2 3; do
+            sh /tmp/ounce-install.sh && break
+            echo "::warning::installing ounce-devkit failed (attempt $attempt)"
+            [[ $attempt == 3 ]] && exit 1
+            sleep $((attempt * 30))
+          done
+          test -f "$DEVKITPRO/libounce/switch2_rules" && test -f "$DEVKITPRO/switch2vars.sh"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: bash tools/ci-version.sh
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .deps/switch2
+            .deps/src
+          key: switch2-${{ hashFiles('tools/build-switch-deps.sh', 'tools/build-switch2-usbfs2rw.sh', 'platform/switch/net.c') }}
+      - name: Build
+        run: make PLATFORM=switch2 VERSION="$VERSION"
+      # The file itself, not in a zip; it names the artifact.
+      - uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: dist/chiral-ftp-switch2/chiral-ftp-switch2.nro
+          if-no-files-found: error

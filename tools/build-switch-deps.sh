@@ -27,14 +27,23 @@ set -euo pipefail
 MHD_VER=1.0.10
 MHD_SHA256=04bfe8ef75db7d629a33de767599765cecadc56274a39822d5d081030d577685
 
+# The target: switch (libnx), or switch2 (libounce, from ounce-devkit), each
+# with its own prefix, build folder, toolchain variables and specs file.
+target="${1:-switch}"
+case "$target" in
+  switch)  vars=switchvars.sh;  libnx=libnx ;;
+  switch2) vars=switch2vars.sh; libnx=libounce ;;
+  *) echo "usage: build-switch-deps.sh [switch|switch2]" >&2; exit 2 ;;
+esac
+
 root="$(cd "$(dirname "$0")/.." && pwd)"
-prefix="$root/.deps/switch"
+prefix="$root/.deps/$target"
 src="$root/.deps/src"
-build="$root/.deps/build-switch"
+build="$root/.deps/build-$target"
 
 [[ -f "$prefix/lib/libmicrohttpd.a" ]] && exit 0
 : "${DEVKITPRO:?set DEVKITPRO, e.g. export DEVKITPRO=/opt/devkitpro}"
-[[ -f "$DEVKITPRO/switchvars.sh" ]] || { echo "no $DEVKITPRO/switchvars.sh; install switch-dev" >&2; exit 1; }
+[[ -f "$DEVKITPRO/$vars" ]] || { echo "no $DEVKITPRO/$vars; install switch-dev (and for switch2, ounce-devkit)" >&2; exit 1; }
 
 mkdir -p "$src" "$build" "$prefix/lib" "$prefix/include"
 
@@ -55,8 +64,8 @@ mkdir -p "$build/mhd"
 # devkita64.sh, which hardcodes DEVKITPRO=/opt/devkitpro, so put ours back
 # afterwards for anyone whose devkitPro lives elsewhere.
 dkp_prefix="$DEVKITPRO"
-# shellcheck disable=SC1091
-source "$DEVKITPRO/switchvars.sh"
+# shellcheck disable=SC1090
+source "$DEVKITPRO/$vars"
 if [ "$dkp_prefix" != "/opt/devkitpro" ]; then
   # devkita64.sh (sourced by switchvars.sh) hardcodes /opt/devkitpro, and the
   # flags it exports have that baked into every -I and -L. Point them back at
@@ -70,7 +79,7 @@ fi
 # libnx's specs file supplies the linker script; without it configure's
 # "can the compiler create executables" test cannot link against -lnx.
 # Our own prefix goes on both paths for the compat library below.
-export LDFLAGS="-specs=$DEVKITPRO/libnx/switch.specs -L$prefix/lib $LDFLAGS"
+export LDFLAGS="-specs=$DEVKITPRO/$libnx/switch.specs -L$prefix/lib $LDFLAGS"
 export CPPFLAGS="-I$prefix/include $CPPFLAGS"
 MAKE="${MAKE:-make}"
 
@@ -109,4 +118,4 @@ export LIBS="-lchiral-nx-compat $LIBS"
 "$MAKE" -C "$build/mhd/src/microhttpd" -j"$(nproc 2>/dev/null || echo 4)" libmicrohttpd.la
 cp "$build/mhd/src/microhttpd/.libs/libmicrohttpd.a" "$prefix/lib/"
 cp "$build/libmicrohttpd-$MHD_VER/src/include/microhttpd.h" "$prefix/include/"
-echo "libmicrohttpd $MHD_VER built for the Switch in $prefix"
+echo "libmicrohttpd $MHD_VER built for $target in $prefix"

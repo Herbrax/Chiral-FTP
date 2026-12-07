@@ -36,6 +36,13 @@
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t g_thread;
+/* The serve thread is JOINABLE (not detached) so it can never outlive the
+   process -- hbloader reuses one process/heap per launch, and a thread still
+   finishing after main() returns corrupts the next launch's heap (surfaces as a
+   crash on reopen). But websrv_stop() is also called from the web UI's own
+   server thread, where joining would deadlock, so stop() only asks; the join is
+   done by websrv_join() from the exit path (main thread) instead. */
+static int g_thread_valid;
 static volatile int g_stop;
 static int g_running;
 static int g_listen_fd = -1;
@@ -365,6 +372,12 @@ websrv_start(unsigned short port) {
     pthread_mutex_unlock(&g_lock);
     return 0;
   }
+  /* Reap a serve thread left joinable by a previous stop (g_running==0 means it
+     has finished and released g_lock), so its handle is free to reuse. */
+  if(g_thread_valid) {
+    pthread_join(g_thread, NULL);
+    g_thread_valid = 0;
+  }
 #if CHIRAL_WEB_MHD_OWNS_LISTENER
   /* libmicrohttpd binds and listens for us (see serve()), so there is no
      socket to make here. A port already in use shows up as a failed
@@ -402,17 +415,30 @@ websrv_start(unsigned short port) {
     errno = err;
     return -1;
   }
-  pthread_detach(g_thread);
+  g_thread_valid = 1;  /* joinable; websrv_join() joins it on the way out */
   g_running = 1;
   pthread_mutex_unlock(&g_lock);
   return 0;
 }
 
 /* Also called by the web UI's Stop button (on a server thread), so this only
-   asks; the accept loop notices within 300 ms. */
+   asks; the accept loop notices within 300 ms. The actual join happens in
+   websrv_join() (exit path, main thread) -- joining the serve thread from one of
+   its own MHD worker threads would deadlock. */
 void
 websrv_stop(void) {
   g_stop = 1;
+}
+
+/* Wait for the serve thread to fully terminate. MUST be called only from the
+   main/exit thread (never a web worker), after websrv_stop(). This is what
+   guarantees no detached/lingering thread survives into the next launch. */
+void
+websrv_join(void) {
+  if(g_thread_valid) {
+    pthread_join(g_thread, NULL);
+    g_thread_valid = 0;
+  }
 }
 
 /* Is the listening socket still real? Same reasoning as the FTP server's

@@ -76,6 +76,15 @@ static int g_running;
 static int g_listen_fd = -1;
 static time_t g_health_checked;
 static client_t *g_clients[FTPD_MAX_CLIENTS];
+/* Thread handles kept JOINABLE so neither the listener nor any client thread can
+   outlive the process. hbloader reuses one process/heap across homebrew launches:
+   a detached thread still finishing after main() returns corrupts the heap the
+   next launch gets, which surfaces as an unrelated crash on reopen (typically the
+   first big allocation, nvInitialize). Joining on stop is the fix. */
+static pthread_t g_listen_thread;
+static int g_listen_valid;
+static pthread_t g_client_threads[FTPD_MAX_CLIENTS];
+static int g_client_valid[FTPD_MAX_CLIENTS];
 static ftpd_stats_t g_stats;
 static long long g_rate_bytes;     // bytes since g_rate_start
 static struct timeval g_rate_start;
@@ -1053,6 +1062,10 @@ listen_main(void *arg) {
     pthread_mutex_lock(&g_lock);
     g_clients[slot] = c;
     pthread_mutex_unlock(&g_lock);
+    /* Reap the previous (finished) client that held this slot before reusing
+       the handle; the thread stays joinable (not detached) so shutdown can
+       guarantee it is gone. */
+    if(g_client_valid[slot]) { pthread_join(g_client_threads[slot], NULL); g_client_valid[slot] = 0; }
     if(pthread_create(&t, NULL, client_main, c)) {
       pthread_mutex_lock(&g_lock);
       g_clients[slot] = NULL;
@@ -1062,7 +1075,8 @@ listen_main(void *arg) {
       free(c);
       continue;
     }
-    pthread_detach(t);
+    g_client_threads[slot] = t;
+    g_client_valid[slot] = 1;
   }
   pthread_mutex_lock(&g_lock);
   g_listen_fd = -1;
@@ -1083,6 +1097,12 @@ listen_main(void *arg) {
     if(!left) break;
     usleep(100 * 1000);
   }
+  /* The drain above shut every client socket, so the client threads have
+     returned (or are about to). Join them so none is still terminating when we
+     return -- no detached thread may outlive the process. */
+  for(int i = 0; i < FTPD_MAX_CLIENTS; i++) {
+    if(g_client_valid[i]) { pthread_join(g_client_threads[i], NULL); g_client_valid[i] = 0; }
+  }
   event(tr("FTP server stopped"));
   pthread_mutex_lock(&g_lock);
   memset(g_guests, 0, sizeof(g_guests));  // a quick connect lasts as long as the server
@@ -1094,7 +1114,6 @@ listen_main(void *arg) {
 int
 ftpd_start(const ftpd_config_t *cfg) {
   struct sockaddr_in addr;
-  pthread_t t;
   int srv, err;
 
   signal(SIGPIPE, SIG_IGN);
@@ -1122,12 +1141,12 @@ ftpd_start(const ftpd_config_t *cfg) {
   memset(&g_stats, 0, sizeof(g_stats));
   g_rate_bytes = 0;
   gettimeofday(&g_rate_start, NULL);
-  if((err = pthread_create(&t, NULL, listen_main, (void *)(long)srv))) {
+  if((err = pthread_create(&g_listen_thread, NULL, listen_main, (void *)(long)srv))) {
     close(srv);
     errno = err;
     goto fail;
   }
-  pthread_detach(t);
+  g_listen_valid = 1;  /* joinable; ftpd_join() joins it on the way out */
   g_running = 1;
   pthread_mutex_unlock(&g_lock);
   event(tr("FTP server started on port %u"), cfg->port);
@@ -1143,4 +1162,17 @@ fail:
 void
 ftpd_stop(void) {
   g_stop = 1;
+}
+
+/* Wait for the listener (which drains and joins its client threads) to fully
+   finish. Call from the exit/main thread after ftpd_stop(); only after this is
+   it safe to return to the loader -- a thread still winding down would outlive
+   the process and corrupt the heap hbloader reuses on the next launch (the
+   reopen crash). The listener notices g_stop within ~300ms, so this is prompt. */
+void
+ftpd_join(void) {
+  if(g_listen_valid) {
+    pthread_join(g_listen_thread, NULL);
+    g_listen_valid = 0;
+  }
 }

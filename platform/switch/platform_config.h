@@ -28,8 +28,13 @@
 /* What the web app calls this machine, and the id it reports in
    /api/state. The shared web UI says "the console" rather than naming
    either one, so this is for display and for anything that has to branch. */
+#if defined(__SWITCH2__)  /* make PLATFORM=switch2: the same code, built with libounce */
+#define CHIRAL_PLATFORM_ID   "switch2"
+#define CHIRAL_PLATFORM_NAME "Switch 2"
+#else
 #define CHIRAL_PLATFORM_ID   "switch"
 #define CHIRAL_PLATFORM_NAME "Switch"
+#endif
 
 /* libnx hands the process its whole heap and newlib's malloc draws from
    all of it, so there is nothing for the mapping trick to work around --

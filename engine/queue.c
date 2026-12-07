@@ -55,6 +55,8 @@ typedef struct qitem {
   double speed;
   time_t finished;
   volatile int cancel;
+  unsigned long batch;  /* the user action it came from (queue_new_batch) */
+  int answer;           /* ASK_*, once asked: a retry doesn't ask again */
   char error[200];
   server_ref_t *server;
   struct qitem *next;
@@ -65,6 +67,7 @@ static pthread_cond_t g_cond = PTHREAD_COND_INITIALIZER;
 static qitem_t *g_head;
 static qitem_t *g_tail;
 static unsigned long g_next_id = 1;
+static unsigned long g_next_batch = 1;
 static int g_workers;
 static uint32_t g_slots;  /* bit n set: slot n+1 is taken */
 static int g_paused;
@@ -279,6 +282,163 @@ replace_path(char **slot, const char *path) {
   pthread_mutex_unlock(&g_lock);
 }
 
+/* ---------- "A file named ... already exists" (queue.h) ----------
+   Each waiting question lives on its asker's stack, linked here until it has
+   an answer. An "(all)" answer is remembered for its batch, so the rest of
+   the batch doesn't ask again. The file manager's copies (fsjobs.c) ask here
+   too: one place for the native UI and the web app to read and answer. */
+typedef struct ask_node {
+  ask_view_t q;
+  int answer;  /* 0 while waiting */
+  struct ask_node *next;
+} ask_node_t;
+
+#define ASK_BATCH_MEMORY 32
+static pthread_mutex_t g_ask_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_ask_cond = PTHREAD_COND_INITIALIZER;
+static ask_node_t *g_asks;            /* oldest first */
+static unsigned long g_next_ask = 1;
+static struct { unsigned long batch; int choice; } g_ask_all[ASK_BATCH_MEMORY];
+static int g_ask_all_next;
+
+static int
+batch_choice_locked(unsigned long batch) {
+  for(int i = 0; i < ASK_BATCH_MEMORY; i++) {
+    if(batch && g_ask_all[i].batch == batch) return g_ask_all[i].choice;
+  }
+  return 0;
+}
+
+int
+ask_conflict(ask_view_t *q, volatile int *cancel) {
+  ask_node_t node, **pp;
+  int answer;
+
+  pthread_mutex_lock(&g_ask_lock);
+  if((answer = batch_choice_locked(q->batch))) {
+    pthread_mutex_unlock(&g_ask_lock);
+    return answer;
+  }
+  memset(&node, 0, sizeof(node));
+  node.q = *q;
+  node.q.id = g_next_ask++;
+  q->id = node.q.id;
+  for(pp = &g_asks; *pp; pp = &(*pp)->next) {}
+  *pp = &node;
+  while(!node.answer && !(cancel && *cancel) && !g_stopping) {
+    struct timespec until;
+    clock_gettime(CLOCK_REALTIME, &until);
+    until.tv_nsec += 250000000L;  // a cancel or the app leaving is seen within a quarter second
+    if(until.tv_nsec >= 1000000000L) {
+      until.tv_sec++;
+      until.tv_nsec -= 1000000000L;
+    }
+    pthread_cond_timedwait(&g_ask_cond, &g_ask_lock, &until);
+  }
+  for(pp = &g_asks; *pp; pp = &(*pp)->next) {
+    if(*pp == &node) {
+      *pp = node.next;
+      break;
+    }
+  }
+  answer = node.answer ? node.answer : ASK_SKIP;
+  pthread_mutex_unlock(&g_ask_lock);
+  return answer;
+}
+
+int
+ask_pending(ask_view_t *out) {
+  int found = 0;
+
+  pthread_mutex_lock(&g_ask_lock);
+  if(g_asks) {
+    *out = g_asks->q;
+    out->others = 0;
+    for(ask_node_t *n = g_asks->next; n; n = n->next) {
+      if(n->q.batch == out->batch) out->others++;
+    }
+    if(out->others) out->open = 1;
+    found = 1;
+  }
+  pthread_mutex_unlock(&g_ask_lock);
+  return found;
+}
+
+void
+ask_answer(unsigned long id, int choice, int all) {
+  unsigned long batch = 0;
+
+  if(choice != ASK_REPLACE && choice != ASK_SKIP && choice != ASK_KEEP) return;
+  pthread_mutex_lock(&g_ask_lock);
+  for(ask_node_t *n = g_asks; n; n = n->next) {
+    if(n->q.id == id && !n->answer) {
+      n->answer = choice;
+      batch = n->q.batch;
+    }
+  }
+  if(all && batch) {
+    g_ask_all[g_ask_all_next].batch = batch;
+    g_ask_all[g_ask_all_next].choice = choice;
+    g_ask_all_next = (g_ask_all_next + 1) % ASK_BATCH_MEMORY;
+    for(ask_node_t *n = g_asks; n; n = n->next) {
+      if(n->q.batch == batch && !n->answer) n->answer = choice;
+    }
+  }
+  pthread_cond_broadcast(&g_ask_cond);
+  pthread_mutex_unlock(&g_ask_lock);
+}
+
+void
+ask_json(strbuf_t *b) {
+  ask_view_t q;
+
+  if(!ask_pending(&q)) return;
+  strbuf_printf(b, ",\"ask\":{\"id\":%lu,\"name\":", q.id);
+  json_str(b, q.name);
+  strbuf_append(b, ",\"folder\":");
+  json_str(b, q.folder);
+  strbuf_append(b, ",\"keep_as\":");
+  json_str(b, q.keep_as);
+  strbuf_printf(b, ",\"have_size\":%lld,\"have_mtime\":%lld,\"new_size\":%lld,\"new_mtime\":%lld,"
+                   "\"open\":%d,\"others\":%d}",
+                q.have_size, q.have_mtime, q.new_size, q.new_mtime, q.open, q.others);
+}
+
+/* Items of a batch still to finish, besides one: whether "(all)" means anything. */
+static int
+batch_open(unsigned long batch, const qitem_t *self) {
+  int open = 0;
+
+  pthread_mutex_lock(&g_lock);
+  for(qitem_t *it = g_head; it && !open; it = it->next) {
+    if(it != self && it->batch == batch && (it->state == QS_QUEUED || it->state == QS_RUNNING)) open = 1;
+  }
+  pthread_mutex_unlock(&g_lock);
+  return open;
+}
+
+/* The question for a transfer whose target exists: target is the path it
+   would write, keep_as what Keep duplicate would name it instead. */
+static int
+ask_item(qitem_t *it, const char *target, const char *keep_as, long long have_size,
+         long long have_mtime, long long new_mtime) {
+  ask_view_t q;
+  char folder[PATH_MAX];
+
+  memset(&q, 0, sizeof(q));
+  q.batch = it->batch;
+  snprintf(q.name, sizeof(q.name), "%s", path_basename(target));
+  path_parent(folder, sizeof(folder), target);
+  snprintf(q.folder, sizeof(q.folder), "%s", folder);
+  snprintf(q.keep_as, sizeof(q.keep_as), "%s", path_basename(keep_as));
+  q.have_size = have_size;
+  q.have_mtime = have_mtime;
+  q.new_size = it->size;
+  q.new_mtime = new_mtime;
+  q.open = batch_open(it->batch, it);
+  return ask_conflict(&q, &it->cancel);
+}
+
 /* Decides the start offset for a transfer whose target already exists.
    Returns 1 to skip, 0 to transfer from *offset. */
 static int
@@ -316,14 +476,30 @@ download_file(ftp_conn_t *c, qitem_t *it, const settings_t *st) {
     if(!ftp_is_open(c)) return -1;
   }
   if(!stat(it->local, &sb)) {
-    if(st->policy == POLICY_RENAME) {
-      char alt[PATH_MAX];
+    int choice = 0;
+    char alt[PATH_MAX];
+
+    if(st->policy == POLICY_RENAME || st->policy == POLICY_ASK) {
+      struct stat taken;
       int n = 1;
 
       do {
         numbered_name(alt, sizeof(alt), it->local, n++);
-      } while(!stat(alt, &sb) && n < 1000);
+      } while(!stat(alt, &taken) && n < 1000);
+    }
+    if(st->policy == POLICY_ASK) {
+      if(!it->answer) it->answer = ask_item(it, it->local, alt, (long long)sb.st_size, (long long)sb.st_mtime, it->mtime);
+      choice = it->answer;
+      if(it->cancel) return -2;
+      if(choice == ASK_SKIP) {
+        set_error(it, "Skipped: a file with this name is already there");
+        return 1;
+      }
+    }
+    if(st->policy == POLICY_RENAME || choice == ASK_KEEP) {
       replace_path(&it->local, alt);
+    } else if(choice == ASK_REPLACE) {
+      offset = 0;  // the whole file, over the old one
     } else if(apply_policy(it, st->policy, (long long)sb.st_size, &offset)) {
       return 1;
     }
@@ -384,15 +560,32 @@ upload_file(ftp_conn_t *c, qitem_t *it, const settings_t *st) {
   exists = ftp_size(c, it->remote, &rsize) == 0;
   if(!ftp_is_open(c)) return -1;
   if(exists) {
-    if(st->policy == POLICY_RENAME) {
-      char alt[PATH_MAX];
+    int choice = 0;
+    char alt[PATH_MAX];
+    long long have = rsize;
+
+    if(st->policy == POLICY_RENAME || st->policy == POLICY_ASK) {
+      long long taken;
       int n = 1;
 
       do {
         numbered_name(alt, sizeof(alt), it->remote, n++);
-      } while(ftp_size(c, alt, &rsize) == 0 && n < 1000);
+      } while(ftp_size(c, alt, &taken) == 0 && n < 1000);
       if(!ftp_is_open(c)) return -1;
+    }
+    if(st->policy == POLICY_ASK) {
+      if(!it->answer) it->answer = ask_item(it, it->remote, alt, have, -1, it->mtime);
+      choice = it->answer;
+      if(it->cancel) return -2;
+      if(choice == ASK_SKIP) {
+        set_error(it, "Skipped: a file with this name is already there");
+        return 1;
+      }
+    }
+    if(st->policy == POLICY_RENAME || choice == ASK_KEEP) {
       replace_path(&it->remote, alt);
+    } else if(choice == ASK_REPLACE) {
+      offset = 0;
     } else if(apply_policy(it, st->policy, rsize, &offset)) {
       return 1;
     }
@@ -440,6 +633,7 @@ add_child_locked(qitem_t **after, qitem_t *parent, const char *name, int is_dir,
                                is_dir, size, mtime))) {
     return;
   }
+  child->batch = parent->batch;
   insert_after_locked(*after, child);
   *after = child;
 }
@@ -701,8 +895,17 @@ queue_kick(void) {
   pthread_mutex_unlock(&g_lock);
 }
 
+unsigned long
+queue_new_batch(void) {
+  unsigned long b;
+  pthread_mutex_lock(&g_lock);
+  b = g_next_batch++;
+  pthread_mutex_unlock(&g_lock);
+  return b;
+}
+
 int
-queue_add(int direction, const ftp_server_t *server, const char *local,
+queue_add(unsigned long batch, int direction, const ftp_server_t *server, const char *local,
           const char *remote, int is_dir, long long size, long long mtime) {
   server_ref_t *ref;
   qitem_t *it;
@@ -718,6 +921,7 @@ queue_add(int direction, const ftp_server_t *server, const char *local,
     pthread_mutex_unlock(&g_lock);
     return -1;
   }
+  it->batch = batch ? batch : g_next_batch++;  // 0: a batch of its own
   append_locked(it);
   kick_locked();
   pthread_mutex_unlock(&g_lock);

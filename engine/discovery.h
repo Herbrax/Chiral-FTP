@@ -27,7 +27,7 @@ extern "C" {
 typedef struct discovery_peer {
   char id[17];     // random per run, to tell devices apart
   char name[64];   // "PS5", "Nintendo Switch", "Simo's MacBook Pro"
-  char kind[16];   // "ps5", "switch", "mac", "windows", "linux"
+  char kind[16];   // "ps5", "switch", "switch2", "mac", "windows", "linux"
   char version[24];
   char ip[48];
   unsigned short port;  // where its hellos come from: where to ask it
@@ -78,6 +78,7 @@ typedef struct discovery_outcome {
    asleep and back). Starting again opens a fresh one. */
 int discovery_start(const char *name, const char *kind);
 void discovery_stop(void);  // asks; discovery_running() turns 0 when done
+void discovery_join(void);  // waits for the responder thread to fully exit (exit/main thread only)
 int discovery_running(void);
 // Why the last start failed, in English for the log; "" when it didn't.
 const char *discovery_problem(void);

@@ -175,6 +175,15 @@ void text(float x, float y, float size, ImU32 col, const char *text, bool bold =
 // Draws text clipped to max_w, ending with an ellipsis when cut.
 void text_clip(float x, float y, float size, ImU32 col, const char *text, float max_w,
                bool bold = false);
+/* The same, for the one line being looked at (the row under the cursor):
+   text too long for max_w scrolls through, as a music player does a title
+   -- a pause, along to the end, a pause, back -- three times, then rests
+   cut short like text_clip. Another text, or the same one looked at
+   again, starts it over. */
+void text_scroll(float x, float y, float size, ImU32 col, const char *text, float max_w,
+                 bool bold = false);
+// While text_scroll is moving: the screen must keep being drawn.
+bool text_scrolling();
 void rect(float x, float y, float w, float h, ImU32 col, float rounding = 0);
 void frame(float x, float y, float w, float h, ImU32 col, float rounding = 0, float thick = 2);
 // A controller button glyph (A/B/X/Y or a label like "ZL").

@@ -27,6 +27,7 @@ typedef struct ftpd_stats {
 void ftpd_config_default(ftpd_config_t *c);
 int ftpd_start(const ftpd_config_t *c);  // 0, or -1 with errno
 void ftpd_stop(void);                    // asks; ftpd_running() turns 0 when done
+void ftpd_join(void);                    // waits for the listener+clients to fully exit (exit/main thread only)
 int ftpd_running(void);
 // New logins use the new credentials; sessions already logged in stay.
 void ftpd_set_config(const ftpd_config_t *c);

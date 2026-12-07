@@ -83,6 +83,14 @@ static volatile int g_stop;
 static int g_running;
 static ssh_bind g_bind;
 static sclient_t *g_clients[FTPD_MAX_CLIENTS];
+/* Joinable thread handles so neither the listener nor a client thread can outlive
+   the process -- hbloader reuses one process/heap per launch, and a detached
+   thread still finishing after main() returns corrupts the next launch's heap
+   (surfaces as a crash on reopen). Joined on stop. */
+static pthread_t g_listen_thread;
+static int g_listen_valid;
+static pthread_t g_client_threads[FTPD_MAX_CLIENTS];
+static int g_client_valid[FTPD_MAX_CLIENTS];
 static ftpd_stats_t g_stats;
 static long long g_rate_bytes;
 static struct timeval g_rate_start;
@@ -887,6 +895,8 @@ listen_main(void *arg) {
     pthread_mutex_lock(&g_lock);
     g_clients[slot] = c;
     pthread_mutex_unlock(&g_lock);
+    /* Reap the previous client that held this slot; keep threads joinable. */
+    if(g_client_valid[slot]) { pthread_join(g_client_threads[slot], NULL); g_client_valid[slot] = 0; }
     if(pthread_create(&t, NULL, client_main, c)) {
       pthread_mutex_lock(&g_lock);
       g_clients[slot] = NULL;
@@ -896,7 +906,8 @@ listen_main(void *arg) {
       free(c);
       continue;
     }
-    pthread_detach(t);
+    g_client_threads[slot] = t;
+    g_client_valid[slot] = 1;
   }
   close(srv);
 
@@ -913,6 +924,10 @@ listen_main(void *arg) {
     if(!left) break;
     usleep(100 * 1000);
   }
+  /* Join the client threads now their sockets are shut -- none may outlive us. */
+  for(int i = 0; i < FTPD_MAX_CLIENTS; i++) {
+    if(g_client_valid[i]) { pthread_join(g_client_threads[i], NULL); g_client_valid[i] = 0; }
+  }
   ssh_bind_free(g_bind);
   g_bind = NULL;
   event(tr("SFTP server stopped"));
@@ -927,7 +942,6 @@ int
 sftpd_start(const ftpd_config_t *cfg) {
   struct sockaddr_in addr;
   ssh_key key = NULL, ecdsa = NULL;
-  pthread_t t;
   int srv, err;
 
   signal(SIGPIPE, SIG_IGN);
@@ -986,7 +1000,7 @@ sftpd_start(const ftpd_config_t *cfg) {
   memset(&g_stats, 0, sizeof(g_stats));
   g_rate_bytes = 0;
   gettimeofday(&g_rate_start, NULL);
-  if((err = pthread_create(&t, NULL, listen_main, (void *)(long)srv))) {
+  if((err = pthread_create(&g_listen_thread, NULL, listen_main, (void *)(long)srv))) {
     pthread_mutex_unlock(&g_lock);
     ssh_bind_free(g_bind);
     g_bind = NULL;
@@ -994,7 +1008,7 @@ sftpd_start(const ftpd_config_t *cfg) {
     errno = err;
     return -1;
   }
-  pthread_detach(t);
+  g_listen_valid = 1;  /* joinable; sftpd_join() joins it on the way out */
   g_running = 1;
   pthread_mutex_unlock(&g_lock);
   event(tr("SFTP server started on port %u"), cfg->port);
@@ -1004,4 +1018,14 @@ sftpd_start(const ftpd_config_t *cfg) {
 void
 sftpd_stop(void) {
   g_stop = 1;
+}
+
+/* Wait for the listener (which drains + joins its client threads) to finish.
+   Call from the exit/main thread after sftpd_stop(). */
+void
+sftpd_join(void) {
+  if(g_listen_valid) {
+    pthread_join(g_listen_thread, NULL);
+    g_listen_valid = 0;
+  }
 }

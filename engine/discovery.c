@@ -58,6 +58,11 @@
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int g_stop;
 static int g_running;
+/* Joinable so the responder thread never outlives the process (hbloader reuses
+   one process/heap per launch; a lingering thread corrupts the next launch's
+   heap). discovery_stop() is only called from the UI/main thread, so it joins. */
+static pthread_t g_thread;
+static int g_thread_valid;
 static char g_problem[160];
 static int g_announced;  // the startup log has had its "visible as" line
 static int g_bcast_err;   // why a broadcast didn't go out, until logged (once a launch)
@@ -478,7 +483,6 @@ discovery_problem(void) {
 int
 discovery_start(const char *name, const char *kind) {
   struct sockaddr_in addr;
-  pthread_t t;
   int fd, err;
 
   pthread_mutex_lock(&g_lock);
@@ -517,12 +521,12 @@ discovery_start(const char *name, const char *kind) {
   }
   pthread_mutex_lock(&g_lock);
   g_stop = 0;
-  if((err = pthread_create(&t, NULL, discovery_main, (void *)(long)fd))) {
+  if((err = pthread_create(&g_thread, NULL, discovery_main, (void *)(long)fd))) {
     pthread_mutex_unlock(&g_lock);
     close(fd);
     return problem("Quick connect off: no thread (%s)", strerror(err));
   }
-  pthread_detach(t);
+  g_thread_valid = 1;  /* joinable; discovery_join() joins it on the way out */
   g_running = 1;
   g_problem[0] = 0;
   {
@@ -540,6 +544,17 @@ discovery_start(const char *name, const char *kind) {
 void
 discovery_stop(void) {
   g_stop = 1;
+}
+
+/* Wait for the responder thread to fully finish. Call from the exit/main thread
+   after discovery_stop() -- a thread still finishing would outlive the process
+   and corrupt the heap the next launch reuses. */
+void
+discovery_join(void) {
+  if(g_thread_valid) {
+    pthread_join(g_thread, NULL);
+    g_thread_valid = 0;
+  }
 }
 
 int

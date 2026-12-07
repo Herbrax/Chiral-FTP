@@ -421,7 +421,7 @@ struct ServerItem {
   int index;
 };
 
-enum OverlayKind { OV_OTHER, OV_QUEUE, OV_LOG, OV_TEXT, OV_MENU, OV_QUICK, OV_PROMPT, OV_UPDATE };
+enum OverlayKind { OV_OTHER, OV_QUEUE, OV_LOG, OV_TEXT, OV_MENU, OV_QUICK, OV_PROMPT, OV_UPDATE, OV_ASK };
 
 /* Touch. The UI is drawn fresh every frame, so rather than keep a parallel
    model of where everything is, each screen records the rectangles it has
@@ -1464,6 +1464,7 @@ struct Settings : Overlay {
     case POLICY_OVERWRITE: return tr("Always overwrite");
     case POLICY_SKIP: return tr("Skip");
     case POLICY_RENAME: return tr("Keep both (rename)");
+    case POLICY_ASK: return tr("Ask me");
     default: return tr("Resume if smaller, skip if same size");
     }
   }
@@ -1474,7 +1475,14 @@ struct Settings : Overlay {
     case LANG: change_language(dir); return;
     case NETWORK: change_network(dir); return;
     case CONNS: s.connections = std::max(1, std::min(MAX_TRANSFER_CONNECTIONS, s.connections + dir)); break;
-    case POLICY: s.policy = (s.policy + 4 + dir) % 4; break;
+    case POLICY: {
+      /* Ask me first: the default. */
+      static const int order[5] = {POLICY_ASK, POLICY_RESUME, POLICY_OVERWRITE, POLICY_SKIP, POLICY_RENAME};
+      int at = 0;
+      for(int i = 0; i < 5; i++) if(order[i] == s.policy) at = i;
+      s.policy = order[(at + 5 + dir) % 5];
+      break;
+    }
     case RETRIES: s.retries = std::max(0, std::min(10, s.retries + dir)); break;
     case MTIME: s.preserve_mtime = !s.preserve_mtime; break;
     case HIDDEN: g.show_hidden = !g.show_hidden; save_prefs(); return;
@@ -1862,10 +1870,11 @@ void transfer(Pane &from) {
   ftp_server_t s;
   if(!session_server(&s)) return;
   int added = 0;
+  const unsigned long batch = queue_new_batch();  // "(all)" answers cover these
   for(auto &e : items) {
     std::string src = join(from.path, e.name);
     std::string dst = join(to.path, e.name);
-    if(!queue_add(from.remote ? QUEUE_DOWNLOAD : QUEUE_UPLOAD, &s, from.remote ? dst.c_str() : src.c_str(),
+    if(!queue_add(batch, from.remote ? QUEUE_DOWNLOAD : QUEUE_UPLOAD, &s, from.remote ? dst.c_str() : src.c_str(),
                   from.remote ? src.c_str() : dst.c_str(), e.dir, e.dir ? -1 : e.size, e.mtime)) {
       added++;
     }
@@ -2313,6 +2322,9 @@ void draw_pane(Pane &p, int idx, bool fm, float x, float y, float w, float h) {
     float yy = ly;
     if(!n && !p.loading) draw::text(x + 28, yy + 20, FS, draw::MUTED, p.path.empty() ? tr("No drives found") : tr("Empty folder"));
     hit_add(HIT_SCROLL, x, ly, w, (float)rows * ROW_H, idx, fm ? 1 : 0);
+    // Drives: the paths' column is as wide as the longest path (see below).
+    float path_col = 0;
+    for(const Entry &e : p.entries) if(e.drive) path_col = std::max(path_col, draw::text_size(FS_SMALL, e.name.c_str()).x);
     for(int i = p.scroll; i < n && i < p.scroll + rows; i++) {
       Entry &e = p.entries[i];
       bool on = i == p.cursor;
@@ -2338,18 +2350,26 @@ void draw_pane(Pane &p, int idx, bool fm, float x, float y, float w, float h) {
         size = e.dir ? "" : fmt_size(e.size);
         date = fmt_date(e.mtime);
       }
-      float dw = 230, sw = 150;
+      // A drive has no date: its name takes that column as well.
+      float dw = e.drive ? 0 : 230, sw = 150;
       float name_w = right - nx - dw - sw - 20;
       std::string name = e.name + (e.link ? "  ->" : "");
+      // The row under the cursor, in the pane in use, shows a long name in full by scrolling it.
+      auto name_text = [&](float tx, float ty, const char *t, float tw) {
+        if(on && focus) draw::text_scroll(tx, ty, FS, draw::TEXT, t, tw, on);
+        else draw::text_clip(tx, ty, FS, draw::TEXT, t, tw, on);
+      };
       if(e.drive) {
-        /* The label and the path share the name column: each keeps to its
-           part, so a long label ("USB drive: AM8180 NVME, exFAT") is cut
-           short instead of running under the path. */
-        const float label_w = name_w * 0.62f - 16;
-        draw::text_clip(nx, yy + 11, FS, draw::TEXT, e.detail.c_str(), label_w, on);
-        draw::text_clip(nx + name_w * 0.62f, yy + 15, FS_SMALL, draw::MUTED, e.name.c_str(), name_w * 0.38f);
+        /* The label and the path share the name column: the paths keep to
+           the width of the longest (at most 38%), the label has the rest
+           and is cut short ("USB drive: AM8180 NVME, exFAT") rather than
+           run under the path. */
+        const float pw = std::min(path_col, name_w * 0.38f);
+        const float label_w = name_w - pw - 24;
+        name_text(nx, yy + 11, e.detail.c_str(), label_w);
+        draw::text_clip(nx + label_w + 24, yy + 15, FS_SMALL, draw::MUTED, e.name.c_str(), pw);
       } else {
-        draw::text_clip(nx, yy + 11, FS, draw::TEXT, name.c_str(), name_w, on);
+        name_text(nx, yy + 11, name.c_str(), name_w);
       }
       ImVec2 ss = draw::text_size(FS_SMALL, size.c_str());
       draw::text(right - dw - 20 - ss.x, yy + 15, FS_SMALL, draw::MUTED, size.c_str());
@@ -3020,6 +3040,7 @@ void draw_web() {
 const char *kind_label(const char *kind) {
   if(!strcmp(kind, "ps5")) return "PS5";
   if(!strcmp(kind, "switch")) return "Nintendo Switch";
+  if(!strcmp(kind, "switch2")) return "Nintendo Switch 2";
   if(!strcmp(kind, "mac")) return "Mac";
   if(!strcmp(kind, "windows")) return "Windows";
   if(!strcmp(kind, "linux")) return "Linux";
@@ -3030,20 +3051,21 @@ const char *kind_label(const char *kind) {
 
 const char *kind_badge(const char *kind) {
   if(!strcmp(kind, "ps5")) return "PS5";
-  if(!strcmp(kind, "switch")) return "NX";
+  if(!strcmp(kind, "switch")) return "NS";
+  if(!strcmp(kind, "switch2")) return "NS2";
   if(!strcmp(kind, "mac")) return "Mac";
   return "PC";
 }
 
 ImU32 kind_tint(const char *kind) {
-  if(!strcmp(kind, "switch")) return IM_COL32(0x3A, 0x14, 0x16, 255);
+  if(!strncmp(kind, "switch", 6)) return IM_COL32(0x3A, 0x14, 0x16, 255);  // the Switch 2 too
   if(!strcmp(kind, "mac")) return IM_COL32(0x2A, 0x24, 0x16, 255);
   if(!strncmp(kind, "android", 7)) return IM_COL32(0x14, 0x34, 0x22, 255);
   return IM_COL32(0x14, 0x32, 0x5C, 255);
 }
 
 ImU32 kind_ink(const char *kind) {
-  if(!strcmp(kind, "switch")) return IM_COL32(0xFF, 0x8A, 0x8A, 255);
+  if(!strncmp(kind, "switch", 6)) return IM_COL32(0xFF, 0x8A, 0x8A, 255);
   if(!strcmp(kind, "mac")) return IM_COL32(0xF2, 0xD9, 0x8A, 255);
   if(!strncmp(kind, "android", 7)) return IM_COL32(0x8A, 0xE6, 0xA8, 255);
   return IM_COL32(0xA9, 0xCE, 0xFF, 255);
@@ -3393,6 +3415,138 @@ void quick_requests() {
 
 /* ---------- updates ---------- */
 
+/* ---------- "A file named ... already exists" ----------
+   A transfer or a copy whose target is taken waits in the engine
+   (queue.h, ask_conflict) until it is answered, here or in the web app. One
+   question at a time, the oldest first: Replace, Skip or Keep duplicate, and
+   the same three "(all)" for the rest of that batch when it has more to do. */
+
+struct ConflictAsk : Overlay {
+  ask_view_t q;
+  struct Button { const char *label; int choice; bool all; };
+  std::vector<Button> buttons;
+  int sel = 0;
+
+  explicit ConflictAsk(const ask_view_t &v) : q(v) {
+    const bool keep = q.keep_as[0] != 0;
+    if(q.open) {
+      buttons = {{tr("Replace"), ASK_REPLACE, false}, {tr("Replace (all)"), ASK_REPLACE, true},
+                 {tr("Skip"), ASK_SKIP, false}, {tr("Skip (all)"), ASK_SKIP, true}};
+      if(keep) {
+        buttons.push_back({tr("Keep duplicate"), ASK_KEEP, false});
+        buttons.push_back({tr("Keep duplicates (all)"), ASK_KEEP, true});
+      }
+      sel = 2;  // Skip: nothing is lost by pressing on
+    } else {
+      buttons = {{tr("Replace"), ASK_REPLACE, false}, {tr("Skip"), ASK_SKIP, false}};
+      if(keep) buttons.push_back({tr("Keep duplicate"), ASK_KEEP, false});
+      sel = 1;
+    }
+  }
+  OverlayKind kind() override { return OV_ASK; }
+  int cols() const { return q.open ? 2 : (int)buttons.size(); }
+
+  void answer(int i) {
+    ask_answer(q.id, buttons[i].choice, buttons[i].all);
+  }
+
+  void focus(int a, int b) override {
+    (void)b;
+    if(a >= 0 && a < (int)buttons.size()) sel = a;
+  }
+
+  bool input(Action a) override {
+    const int n = (int)buttons.size(), c = cols();
+    if(a == ACT_CIRCLE) {  // Back: leave this one alone
+      ask_answer(q.id, ASK_SKIP, false);
+      return false;
+    }
+    if(a == ACT_CROSS) {
+      answer(sel);
+      return false;
+    }
+    if(a == ACT_LEFT && sel % c > 0) sel--;
+    if(a == ACT_RIGHT && sel % c < c - 1 && sel + 1 < n) sel++;
+    if(a == ACT_UP && sel - c >= 0) sel -= c;
+    if(a == ACT_DOWN && sel + c < n) sel += c;
+    return true;
+  }
+
+  /* "12.4 MB, 2026-12-01 14:02", leaving out what isn't known. */
+  static std::string describe(long long size, long long mtime) {
+    std::string s = size >= 0 ? fmt_size(size) : "";
+    if(mtime > 0) s += (s.empty() ? "" : ", ") + fmt_date(mtime);
+    return s.empty() ? "?" : s;
+  }
+
+  void draw() override {
+    const float w = dialog_w(1240), pad = 44, bh = 64, gap = 18;
+    std::vector<std::string> lines = wrap_text(trf("In {0}. Do you want to replace it?", {q.folder}), FS_READ, w - 2 * pad);
+    for(const std::string &l : wrap_text(trf("Already there: {0}", {describe(q.have_size, q.have_mtime)}) + "  \xc2\xb7  " +
+                                             trf("New: {0}", {describe(q.new_size, q.new_mtime)}),
+                                         FS_SMALL, w - 2 * pad)) {
+      lines.push_back("\x01" + l);  // \x01: small and muted
+    }
+    if(q.keep_as[0]) {
+      for(const std::string &l : wrap_text(trf("Keep duplicate saves the new one as \"{0}\".", {q.keep_as}), FS_SMALL, w - 2 * pad)) {
+        lines.push_back("\x01" + l);
+      }
+    }
+    if(q.others > 0) lines.push_back("\x01" + trf("Other files with this problem: {0}", {std::to_string(q.others)}));
+    const int c = cols(), rows = ((int)buttons.size() + c - 1) / c;
+    const float h = 40 + 60 + 38 * (float)lines.size() + 30 + rows * bh + (rows - 1) * gap + 40;
+    const float x = (W - w) / 2, y = (H - h) / 2;
+    draw::rect(0, 0, W, H, IM_COL32(0, 0, 0, 160));
+    draw::rect(x, y, w, h, draw::PANEL, 18);
+    hit_add(HIT_OVERLAY_BODY, x, y, w, h);
+    draw::text_clip(x + pad, y + 40, FS_TITLE, draw::TEXT,
+                    trf("A file named \"{0}\" already exists", {q.name}).c_str(), w - 2 * pad, true);
+    float ty = y + 40 + 60;
+    for(const std::string &l : lines) {
+      const bool small = l[0] == '\x01';
+      draw::text(x + pad, ty + (small ? 4 : 0), small ? FS_SMALL : FS_READ, small ? draw::MUTED : draw::TEXT,
+                 small ? l.c_str() + 1 : l.c_str());
+      ty += 38;
+    }
+    ty += 30;
+    const float bw = (w - 2 * pad - (c - 1) * gap) / c;
+    for(int i = 0; i < (int)buttons.size(); i++) {
+      const float bx = x + pad + (i % c) * (bw + gap), by = ty + (i / c) * (bh + gap);
+      hit_add(HIT_MENU_ITEM, bx, by, bw, bh, i);
+      draw::rect(bx, by, bw, bh, i == sel ? (buttons[i].choice == ASK_REPLACE ? draw::ERR : draw::ACCENT) : draw::PANEL2, 12);
+      const float tw = draw::text_size(FS, buttons[i].label, true).x;
+      draw::text_clip(bx + std::max(12.0f, (bw - tw) / 2), by + 16, FS, draw::TEXT, buttons[i].label, bw - 24, true);
+    }
+  }
+};
+
+// The oldest waiting question comes up over whatever is open, and goes once answered (here or in the web app).
+void conflict_requests() {
+  ask_view_t q;
+  const bool pending = ask_pending(&q);
+  for(size_t i = 0; i < g.overlays.size(); i++) {
+    if(g.overlays[i]->kind() != OV_ASK) continue;
+    ConflictAsk *a = static_cast<ConflictAsk *>(g.overlays[i].get());
+    if(!pending || q.id != a->q.id) g.overlays.erase(g.overlays.begin() + i);  // answered elsewhere
+    else if(a->q.others != q.others || a->q.open != q.open) {
+      /* More of its batch turned up: the "(all)" answers appear, the count changes. */
+      const int sel = a->sel;
+      const int was_open = a->q.open;
+      g.overlays.erase(g.overlays.begin() + i);  // a is gone from here on
+      ConflictAsk *n = new ConflictAsk(q);
+      if(n->q.open == was_open) n->sel = sel;
+      push(n);
+    }
+    return;
+  }
+  if(!pending) return;
+  for(size_t i = g.overlays.size(); i-- > 0;) {
+    if(g.overlays[i]->kind() == OV_TEXT) g.overlays.erase(g.overlays.begin() + i);  // would keep the keys from it
+  }
+  push(new ConflictAsk(q));
+  g_touch_dirty = true;
+}
+
 #if CHIRAL_HAS_UPDATER
 #if CHIRAL_UI_DESKTOP
 /* A sheet over the window: a title, a line under it, paragraphs, a progress
@@ -3644,8 +3798,9 @@ void fm_copy(Pane &from, bool move) {
   }
   std::vector<Entry> items = selection(from);
   int added = 0;
+  const unsigned long batch = queue_new_batch();
   for(auto &e : items) {
-    if(!fsjob_add(move, join(from.path, e.name).c_str(), to.path.c_str())) added++;
+    if(!fsjob_add(batch, move, join(from.path, e.name).c_str(), to.path.c_str())) added++;
   }
   from.marked.clear();
   if(added) show_toast(trf(move ? N_("Moving {0} items to {1}") : N_("Copying {0} items to {1}"), {std::to_string(added), to.path}));
@@ -4324,14 +4479,72 @@ void quick_lifecycle() {
   retry_at = started || discovery_problem()[0] ? now() + 5 : 0;
 }
 
+/* Drives that came or went with the app open (system_storage_changes; a
+   platform that can't tell never moves it). Every pane on this device
+   follows: a drive list is made again, on the same drive if it is still
+   there; a pane inside a drive that went goes back to the drive list and
+   says why; a folder that lists drives (the Switch's "/" has a usb0 in it)
+   is listed again. A drive that went and came back between two looks is
+   the same path, and its panes are left alone. */
+void watch_drives() {
+  static unsigned seen;
+  static std::vector<std::string> known;
+  const unsigned changes = system_storage_changes();
+  if(changes == seen) return;
+  seen = changes;
+  localfs_root_t roots[24];
+  const int n = localfs_roots(roots, 24);
+  std::vector<std::string> now_there, gone, moved;  // moved: came or went
+  for(int i = 0; i < n; i++) now_there.push_back(roots[i].path);
+  for(const std::string &r : known) {
+    if(std::find(now_there.begin(), now_there.end(), r) == now_there.end()) gone.push_back(r), moved.push_back(r);
+  }
+  for(const std::string &r : now_there) {
+    if(std::find(known.begin(), known.end(), r) == known.end()) moved.push_back(r);
+  }
+  known = now_there;
+  auto inside = [](const std::string &path, const std::string &root) {
+    return root != "/" && (path == root || path.compare(0, root.size() + 1, root + "/") == 0);
+  };
+  bool went = false;
+  auto follow = [&](Pane &p) {
+    if(p.remote) return;
+    if(p.path.empty()) {
+      const std::string at = p.cursor < (int)p.entries.size() ? p.entries[p.cursor].name : "";
+      load_drives(p);
+      for(int k = 0; k < (int)p.entries.size(); k++) if(p.entries[k].name == at) p.cursor = k;
+      return;
+    }
+    for(const std::string &r : gone) {
+      if(inside(p.path, r)) {
+        load_drives(p);
+        went = true;
+        return;
+      }
+    }
+    for(const std::string &r : moved) {
+      if(parent_of(r) == p.path) {
+        load_local(p.path, true, &p);
+        return;
+      }
+    }
+  };
+  follow(g.panes[0]);
+  follow(g.fm[0]);
+  follow(g.fm[1]);
+  if(went) show_toast(tr("The drive was removed"));
+}
+
 void update() {
   handle_touch();
   handle_pointer();
   quick_requests();
+  conflict_requests();
   quick_outcome();
   update_poll();
   quick_lifecycle();
   watch_connection();
+  watch_drives();
   g_jobs.poll();
   // Copies finished: show the new files on both sides.
   fsjob_stats_t js;
@@ -4608,6 +4821,8 @@ bool busy() {
     discovery_outcome_t o;
     discovery_get_outcome(&o);
     for(auto &ov : g.overlays) if(ov->kind() == OV_PROMPT || ov->kind() == OV_QUICK || ov->kind() == OV_UPDATE) return true;
+    ask_view_t q;
+    if(ask_pending(&q)) return true;  // the question comes up, or the web app answered it
     if(o.state == DISCOVERY_ASKING) return true;
   }
 #if CHIRAL_UI_DESKTOP
@@ -4622,6 +4837,7 @@ bool busy() {
   fsjob_stats_t js;
   fsjob_get_stats(&js);
   if(g.mode == MODE_FILES && js.running) return true;
+  if(draw::text_scrolling()) return true;  // a long name on its way through
   if(g_touch_dirty) {
     // One more frame, so the last tap is drawn before we go quiet again.
     g_touch_dirty = false;

@@ -9,7 +9,14 @@
    /usbN/... to umsN:/... and everything else to the SD card ("sdmc"),
    exactly as before. Open files and folders remember which of the two they
    belong to. Listing "/" adds a usbN folder for each mounted drive, so the
-   FTP server and the web app reach them too. */
+   FTP server and the web app reach them too.
+
+   The Switch 2 (__SWITCH2__) can't use libusbhsfs: libounce keeps libnx's
+   Switch 1 usb:hs client, and the Switch 2's usb:hs takes other commands.
+   There usbfs2rw, from USB Tool for Switch 2 (ignotusbucius), mounts the
+   drive's FAT and exFAT volumes under the same "umsN:" names, so the router
+   is the same; only starting, watching and stopping differ (the end of
+   this file), done the way USB Tool does them. */
 
 #include "usb_drives.h"
 
@@ -22,10 +29,27 @@
 #include <sys/statvfs.h>
 
 #include <switch.h>
+#if defined(__SWITCH2__)
+#include <usbfs2.h>
+#else
 #include <usbhsfs.h>
+#endif
 
 #define MAX_DRIVES 8
 #define PATH_LEN 1024
+
+/* The volumes mounted now, as the router and the drive list see them: the N
+   of "umsN:" and what to call it. */
+typedef struct {
+  int n;
+  char label[96];
+} vol_t;
+
+static void
+set_vol(vol_t *v, int n, const char *what, const char *fs) {
+  v->n = n;
+  snprintf(v->label, sizeof(v->label), "USB drive%s%s%s%s", what[0] ? ": " : "", what, fs[0] ? ", " : "", fs);
+}
 
 
 static Mutex g_lock;
@@ -42,23 +66,11 @@ static Mutex g_lock;
    being plugged in, can still meet a caller that way; that is the
    library's to fix.) */
 static RMutex g_call;
-static UsbHsFsDevice g_drives[MAX_DRIVES];
+static vol_t g_vols[MAX_DRIVES];
 static u32 g_count;
+static u32 g_changes;  // usb_drives_changes(): one more each time the table is redone
 static bool g_started;
 static const devoptab_t *g_sd;
-
-// Goldleaf's populate callback (drive/drive_Drives.cpp): a copy, under a lock.
-static void
-populate(const UsbHsFsDevice *devices, u32 count, void *user) {
-  (void)user;
-  mutexLock(&g_lock);
-  g_count = 0;
-  if(devices && count) {
-    g_count = count > MAX_DRIVES ? MAX_DRIVES : count;
-    memcpy(g_drives, devices, g_count * sizeof(*devices));
-  }
-  mutexUnlock(&g_lock);
-}
 
 int
 usb_drives_index(const char *path) {
@@ -419,10 +431,7 @@ r_diropen(struct _reent *r, DIR_ITER *state, const char *path) {
   if(d == g_sd && (!strcmp(path, "/") || !path[0])) {
     mutexLock(&g_lock);
     for(u32 i = 0; i < g_count && dir->extra_count < MAX_DRIVES; i++) {
-      int n = -1;
-      if(sscanf(g_drives[i].name, "ums%d:", &n) == 1 && n >= 0) {
-        snprintf(dir->extra_name[dir->extra_count++], sizeof(dir->extra_name[0]), "usb%d", n);
-      }
+      snprintf(dir->extra_name[dir->extra_count++], sizeof(dir->extra_name[0]), "usb%d", g_vols[i].n);
     }
     mutexUnlock(&g_lock);
   }
@@ -501,6 +510,175 @@ static const devoptab_t g_router = {
 
 /* ---------- start, stop, list ---------- */
 
+#if defined(__SWITCH2__)
+
+/* The Switch 2: usbfs2rw, called as USB Tool's main() calls it -- init, one
+   mount, then a poll about once a second (a drive plugged in is attached;
+   while one is mounted the poll sends it a TEST UNIT READY, since unplugging
+   one signals nothing), and at the end usbfs2_exit, which flushes and
+   unmounts. USB Tool does this from its main loop; here a thread of our own
+   does, so a start with no drive (usbfs2_init waits up to 2 s for one)
+   doesn't hold up the app. Every call goes under g_call, like the router's,
+   so a drive never goes away in the middle of one of them.
+
+   What the library says goes to /switch/chiral-ftp/usb.log, replaced at
+   every start, as USB Tool keeps its own: every usb:hs step while starting,
+   then only events and errors. The message log is the user's. */
+
+#define USB_LOG "sdmc:/switch/chiral-ftp/usb.log"
+
+static Thread g_thread;
+static UEvent g_quit;
+static Mutex g_log_lock;
+static FILE *g_log;
+
+static void
+lib_log(int level, const char *line) {
+  mutexLock(&g_log_lock);
+  if(g_log) {
+    fprintf(g_log, "[%d] %s\n", level, line);
+    fflush(g_log);
+  }
+  mutexUnlock(&g_log_lock);
+}
+
+static void
+close_log(void) {
+  mutexLock(&g_log_lock);
+  if(g_log) fclose(g_log);
+  g_log = NULL;
+  mutexUnlock(&g_log_lock);
+}
+
+// INQUIRY's fixed-width text, without its padding.
+static void
+trimmed(char *out, size_t size, const char *in) {
+  snprintf(out, size, "%s", in);
+  for(size_t n = strlen(out); n && out[n - 1] == ' '; n--) out[n - 1] = 0;
+}
+
+// Under g_call: what usbfs2rw has mounted now, into the table.
+static void
+refresh(void) {
+  vol_t vols[MAX_DRIVES];
+  u32 count = 0;
+  Usbfs2Drive d;
+  char product[24], vendor[16];
+  usbfs2_drive(&d);
+  trimmed(product, sizeof(product), d.product);
+  trimmed(vendor, sizeof(vendor), d.vendor);
+  const char *what = product[0] ? product : vendor;
+  const int total = usbfs2_volume_count();
+  for(int i = 0; i < total && count < MAX_DRIVES; i++) {
+    Usbfs2Volume v;
+    if(usbfs2_volume(i, &v) || v.device[3] < '0' || v.device[3] > '9') continue;
+    set_vol(&vols[count++], v.device[3] - '0', what, v.fs_name ? v.fs_name : "");
+  }
+  mutexLock(&g_lock);
+  memcpy(g_vols, vols, count * sizeof(*vols));
+  g_count = count;
+  g_changes++;
+  mutexUnlock(&g_lock);
+}
+
+static void
+watch(void *arg) {
+  (void)arg;
+  rmutexLock(&g_call);
+  int mounted = -1;
+  const bool open = usbfs2_init(lib_log, 1) == 0;
+  if(open) mounted = usbfs2_mount();
+  usbfs2_set_verbosity(0);
+  if(mounted >= 0) refresh();
+  rmutexUnlock(&g_call);
+  lib_log(0, !open          ? "chiral-ftp: no usb:hs session, so no USB drives this time"
+             : mounted > 0  ? "chiral-ftp: drive mounted"
+             : mounted == 0 ? "chiral-ftp: a drive, but no FAT32 or exFAT volume on it"
+                            : "chiral-ftp: no drive yet; one plugged in is picked up within a second");
+  const Waiter quit = waiterForUEvent(&g_quit);
+  while(R_FAILED(waitSingle(quit, open ? 1000000000ULL : UINT64_MAX))) {
+    rmutexLock(&g_call);
+    if(usbfs2_poll()) refresh();
+    rmutexUnlock(&g_call);
+  }
+}
+
+void
+usb_drives_start(void) {
+  mutexInit(&g_lock);
+  rmutexInit(&g_call);
+  mutexInit(&g_log_lock);
+  g_sd = GetDeviceOpTab("sdmc:");
+  if(!g_sd) return;  // no SD card device: leave everything as it is
+  mkdir("sdmc:/switch/chiral-ftp", 0777);
+  g_log = fopen(USB_LOG, "w");
+  ueventCreate(&g_quit, false);
+  /* A big stack: USB Tool makes these calls on its main thread. */
+  if(R_FAILED(threadCreate(&g_thread, watch, NULL, NULL, 0x20000, 0x2C, -2))) {
+    lib_log(0, "chiral-ftp: couldn't start the USB thread");
+    close_log();
+    return;
+  }
+  const int router = AddDevice(&g_router);
+  if(router < 0) {
+    threadClose(&g_thread);
+    close_log();
+    return;
+  }
+  setDefaultDevice(router);
+  threadStart(&g_thread);
+  g_started = true;
+}
+
+void
+usb_drives_stop(void) {
+  if(!g_started) return;
+  ueventSignal(&g_quit);
+  threadWaitForExit(&g_thread);
+  threadClose(&g_thread);
+  rmutexLock(&g_call);
+  usbfs2_exit();  // flushes the drive (SYNCHRONIZE CACHE) and unmounts it
+  rmutexUnlock(&g_call);
+  mutexLock(&g_lock);
+  g_count = 0;
+  mutexUnlock(&g_lock);
+  close_log();
+  g_started = false;
+}
+
+#else
+
+static const char *
+fs_name(u8 type) {
+  switch(type) {
+  case UsbHsFsDeviceFileSystemType_FAT12: return "FAT12";
+  case UsbHsFsDeviceFileSystemType_FAT16: return "FAT16";
+  case UsbHsFsDeviceFileSystemType_FAT32: return "FAT32";
+  case UsbHsFsDeviceFileSystemType_exFAT: return "exFAT";
+  case UsbHsFsDeviceFileSystemType_NTFS: return "NTFS";
+  case UsbHsFsDeviceFileSystemType_EXT2: return "EXT2";
+  case UsbHsFsDeviceFileSystemType_EXT3: return "EXT3";
+  case UsbHsFsDeviceFileSystemType_EXT4: return "EXT4";
+  default: return "";
+  }
+}
+
+// Goldleaf's populate callback (drive/drive_Drives.cpp): a copy, under a lock.
+static void
+populate(const UsbHsFsDevice *devices, u32 count, void *user) {
+  (void)user;
+  mutexLock(&g_lock);
+  g_count = 0;
+  for(u32 i = 0; devices && i < count && g_count < MAX_DRIVES; i++) {
+    int n = -1;
+    if(sscanf(devices[i].name, "ums%d:", &n) != 1 || n < 0) continue;
+    const char *what = devices[i].product_name[0] ? devices[i].product_name : devices[i].manufacturer;
+    set_vol(&g_vols[g_count++], n, what, fs_name(devices[i].fs_type));
+  }
+  g_changes++;
+  mutexUnlock(&g_lock);
+}
+
 void
 usb_drives_start(void) {
   mutexInit(&g_lock);
@@ -532,34 +710,24 @@ usb_drives_stop(void) {
   g_started = false;
 }
 
-static const char *
-fs_name(u8 type) {
-  switch(type) {
-  case UsbHsFsDeviceFileSystemType_FAT12: return "FAT12";
-  case UsbHsFsDeviceFileSystemType_FAT16: return "FAT16";
-  case UsbHsFsDeviceFileSystemType_FAT32: return "FAT32";
-  case UsbHsFsDeviceFileSystemType_exFAT: return "exFAT";
-  case UsbHsFsDeviceFileSystemType_NTFS: return "NTFS";
-  case UsbHsFsDeviceFileSystemType_EXT2: return "EXT2";
-  case UsbHsFsDeviceFileSystemType_EXT3: return "EXT3";
-  case UsbHsFsDeviceFileSystemType_EXT4: return "EXT4";
-  default: return "";
-  }
-}
+#endif
 
 int
 usb_drives_list(usb_drive_t *out, int max) {
   int n = 0;
   mutexLock(&g_lock);
-  for(u32 i = 0; i < g_count && n < max; i++) {
-    int idx = -1;
-    if(sscanf(g_drives[i].name, "ums%d:", &idx) != 1 || idx < 0) continue;
-    snprintf(out[n].path, sizeof(out[n].path), "/usb%d", idx);
-    const char *what = g_drives[i].product_name[0] ? g_drives[i].product_name : g_drives[i].manufacturer;
-    snprintf(out[n].label, sizeof(out[n].label), "USB drive%s%s%s%s", what[0] ? ": " : "", what,
-             fs_name(g_drives[i].fs_type)[0] ? ", " : "", fs_name(g_drives[i].fs_type));
-    n++;
+  for(u32 i = 0; i < g_count && n < max; i++, n++) {
+    snprintf(out[n].path, sizeof(out[n].path), "/usb%d", g_vols[i].n);
+    snprintf(out[n].label, sizeof(out[n].label), "%s", g_vols[i].label);
   }
   mutexUnlock(&g_lock);
   return n;
+}
+
+unsigned
+usb_drives_changes(void) {
+  mutexLock(&g_lock);
+  const unsigned changes = g_changes;
+  mutexUnlock(&g_lock);
+  return changes;
 }

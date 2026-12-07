@@ -22,7 +22,7 @@ REPOSITORY = os.environ.get('GITHUB_REPOSITORY', 'Herbrax/Chiral-FTP')
 PLATFORMS = {
     'ps5': ['chiral-ftp-ps5-*.zip'],
     'switch': ['chiral-ftp.nro'],
-    'switch2': [],  # no such build
+    'switch2': ['chiral-ftp-switch2.nro'],
     'android': ['*.apk'],
     'mac': ['*.dmg', '*.app.zip'],  # Apple silicon: there is no Intel build
     'windows-x64': ['*-windows-x64.exe'],

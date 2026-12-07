@@ -18,7 +18,7 @@
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static settings_t g_settings = {
-  DEFAULT_TRANSFER_CONNECTIONS, POLICY_RESUME, 1, 2,
+  DEFAULT_TRANSFER_CONNECTIONS, POLICY_ASK, 1, 2,
 };
 
 static int
@@ -146,7 +146,11 @@ settings_load(void) {
   pthread_mutex_lock(&g_lock);
   g_settings.connections = clamp((int)form_get_ll(&f, "connections", g_settings.connections),
                                  1, MAX_TRANSFER_CONNECTIONS);
-  g_settings.policy = clamp((int)form_get_ll(&f, "policy", g_settings.policy), 0, 3);
+  g_settings.policy = clamp((int)form_get_ll(&f, "policy", g_settings.policy), 0, POLICY_ASK);
+  /* 1.3 made "Ask me" the default for everyone (the maintainer's call): a
+     choice saved before it (no policy_v) is set to Ask me once. Chosen again
+     after that, it is kept: the file then says policy_v=2. */
+  if(form_get_ll(&f, "policy_v", 1) < 2) g_settings.policy = POLICY_ASK;
   g_settings.preserve_mtime = !!form_get_ll(&f, "preserve_mtime", g_settings.preserve_mtime);
   g_settings.retries = clamp((int)form_get_ll(&f, "retries", g_settings.retries), 0, 10);
   pthread_mutex_unlock(&g_lock);
@@ -171,10 +175,10 @@ settings_set(const settings_t *s) {
 
   pthread_mutex_lock(&g_lock);
   g_settings.connections = clamp(s->connections, 1, MAX_TRANSFER_CONNECTIONS);
-  g_settings.policy = clamp(s->policy, 0, 3);
+  g_settings.policy = clamp(s->policy, 0, POLICY_ASK);
   g_settings.preserve_mtime = !!s->preserve_mtime;
   g_settings.retries = clamp(s->retries, 0, 10);
-  n = snprintf(buf, sizeof(buf), "connections=%d&policy=%d&preserve_mtime=%d&retries=%d",
+  n = snprintf(buf, sizeof(buf), "connections=%d&policy=%d&policy_v=2&preserve_mtime=%d&retries=%d",
                g_settings.connections, g_settings.policy,
                g_settings.preserve_mtime, g_settings.retries);
   pthread_mutex_unlock(&g_lock);

@@ -10,6 +10,13 @@ chiral-ftp.nacp
 chiral-ftp.elf
 chiral-ftp.map
 chiral-ftp.lst
+# PLATFORM=switch2
+.build-switch2/
+chiral-ftp-switch2.nro
+chiral-ftp-switch2.nacp
+chiral-ftp-switch2.elf
+chiral-ftp-switch2.map
+chiral-ftp-switch2.lst
 latest_version.json
 .release-data/
 data/

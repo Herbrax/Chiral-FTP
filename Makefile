@@ -1,6 +1,7 @@
 # chiral-ftp -- one tree, three platforms.
 #
 #   make PLATFORM=switch     dist/chiral-ftp/chiral-ftp.nro
+#   make PLATFORM=switch2    dist/chiral-ftp-switch2/chiral-ftp-switch2.nro
 #   make PLATFORM=ps5        dist/PPSA96024/ and the release zip
 #   make PLATFORM=sdl        ./chiral-ftp, the same app in a window
 #   make test                the unit tests (on this computer)
@@ -15,7 +16,7 @@
 # screen, the pad and the keyboard. No file outside platform/ asks which
 # platform it is on.
 
-VERSION := 1.2
+VERSION := 1.3
 PLATFORM ?= sdl
 
 # The project root, kept across the recursive second pass some platforms
@@ -31,10 +32,13 @@ PYTHON ?= python3
 VERSION_STAMP := $(CHIRAL_ROOT)/gen/version.stamp
 $(shell mkdir -p $(CHIRAL_ROOT)/gen && [ "`cat $(VERSION_STAMP) 2>/dev/null`" = "$(VERSION)" ] || echo $(VERSION) > $(VERSION_STAMP))
 
-VALID_PLATFORMS := ps5 switch sdl android
+VALID_PLATFORMS := ps5 switch switch2 sdl android
 ifeq ($(filter $(PLATFORM),$(VALID_PLATFORMS)),)
 $(error PLATFORM must be one of: $(VALID_PLATFORMS) (got "$(PLATFORM)"))
 endif
+# The Switch 2 is the Switch's code built with libounce (platform/switch,
+# where __SWITCH2__ tells the two apart): it has no folder of its own.
+PLATFORM_DIR := $(if $(filter switch2,$(PLATFORM)),switch,$(PLATFORM))
 
 #---------------------------------------------------------------------------
 # shared sources
@@ -64,7 +68,7 @@ I18N_SOURCES := $(APP) $(wildcard platform/*/*.cpp) $(wildcard platform/*/*.mm) 
                 engine/ftpd.c engine/sftpd.c engine/fsjobs.c app/ui_desktop.inc app/ui_mobile.inc
 GEN_I18N   := gen/i18n_table.c
 
-include $(CHIRAL_ROOT)/platform/$(PLATFORM)/platform.mk
+include $(CHIRAL_ROOT)/platform/$(PLATFORM_DIR)/platform.mk
 
 #---------------------------------------------------------------------------
 # generated sources

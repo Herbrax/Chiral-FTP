@@ -35,6 +35,12 @@ typedef struct system_root {
 } system_root_t;
 int system_storage_roots(system_root_t *out, int max);
 
+/* A number that moves on whenever system_storage_roots' answer may have
+   changed -- a drive plugged in or pulled out -- so the UI can follow
+   without asking for the list over and over. 0 for ever where the platform
+   has no way to tell; the list is then only made again when asked for. */
+unsigned system_storage_changes(void);
+
 /* Free bytes on the drive holding path, and its total size. Either may be
    -1 for "don't know", and callers must treat it that way -- on a console
    where answering costs a full scan of the filesystem, -1 is the right
@@ -68,8 +74,8 @@ int system_networks(system_net_t *out, int max);
 int system_broadcasts(char (*out)[16], int max);
 
 /* How this machine shows up on the others' Quick connect list (discovery.h):
-   a name people recognise, and its kind -- "ps5", "switch", "mac",
-   "windows" or "linux" -- for the badge next to it. A console's own
+   a name people recognise, and its kind -- "ps5", "switch", "switch2",
+   "mac", "windows" or "linux" -- for the badge next to it. A console's own
    nickname would take a system call no build has made yet, so for now a
    console is just what it is. */
 void system_device_name(char *buf, size_t size);

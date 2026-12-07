@@ -6,6 +6,7 @@
 #define POLICY_OVERWRITE 1
 #define POLICY_SKIP      2
 #define POLICY_RENAME    3
+#define POLICY_ASK       4  /* "Ask me": the question in queue.h (ask_conflict), the default */
 
 typedef struct settings {
   int connections;     /* 1..MAX_TRANSFER_CONNECTIONS */

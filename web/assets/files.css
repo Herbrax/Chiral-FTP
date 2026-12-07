@@ -7,7 +7,6 @@
 }
 .fm-tabs a.active { background: var(--sel); color: var(--text); }
 .fm-tabs a:hover { color: var(--text); }
-.fm-replace { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 
 .fm-path {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px;
@@ -92,6 +91,6 @@ th.c-size { text-align: right; }
 .toast.err { border-color: var(--err); color: var(--err); }
 
 @media (max-width: 700px) {
-  .c-date, .fm-replace, .brand .wordmark { display: none; }
+  .c-date, .brand .wordmark { display: none; }
   .fm-job .bar, .fm-up .bar { width: 100px; }
 }

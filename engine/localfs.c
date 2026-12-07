@@ -459,7 +459,7 @@ localfs_free_name(char *out, size_t size, const char *dir, const char *name) {
   int stem = dot && dot != name ? (int)(dot - name) : (int)strlen(name);
 
   path_join(out, size, dir, name);
-  for(int n = 2; !stat(out, &st); n++) {
+  for(int n = 1; !stat(out, &st); n++) {
     char alt[512];
     if(n > 999) return -1;
     snprintf(alt, sizeof(alt), "%.*s (%d)%s", stem, name, n, name + stem);

@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.3
+
+chiral-ftp now runs on the **Nintendo Switch 2**, as homebrew from hbmenu
+under kaiHEN. That makes seven platforms: Windows, Mac, Linux, Android,
+Nintendo Switch, Nintendo Switch 2 and PS5.
+
+### New: Nintendo Switch 2
+
+- **The whole app, as on the Switch:** the FTP server, the web app, the file
+  manager, the FTP / SFTP client and Quick connect.
+
+### New: when a file is already there
+
+- **chiral-ftp asks** when a file you upload, download, copy or move has the
+  same name as one already there: **Replace**, **Skip** or **Keep
+  duplicate**, with sizes and dates of both. When more files of the same
+  transfer have that problem, **Replace (all)**, **Skip (all)** and **Keep
+  duplicates (all)** answer for all of them. Everywhere: in the app on every
+  platform and in the web app, and either one can answer.
+- **Keep duplicate** saves the new one as `name (1).ext`, or the next free
+  number. Duplicates are now numbered from (1).
+- **Settings > When the file already exists** has **Ask me**, now the
+  default. The other choices stay, for transfers that should never stop.
+- **Copying or moving a folder onto one with the same name** now merges
+  them: the question comes only for files both have. A file you skip while
+  moving stays where it was.
+
+### Better in the file manager
+
+- **Pulling out a USB drive** (Switch and Switch 2) no longer leaves it
+  listed: a pane showing the drives updates by itself, and a pane open
+  inside the drive goes back to the drive list and says the drive was
+  removed. A drive plugged in appears in the list the same way.
+- **Long names are readable:** the name of the file or drive under the
+  cursor scrolls to show all of it, and drive names have more room. On the
+  consoles and Android TV.
+
+### New in the web app
+
+- **Upload whole folders**, with their subfolders: the new **Upload folder**
+  button, or drop folders on the page.
+- The "Replace existing" box is gone: the question above replaces it.
+
 ## 1.2
 
 chiral-ftp now runs on **Android**: phones, tablets, foldables and

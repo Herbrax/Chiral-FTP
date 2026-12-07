@@ -422,6 +422,15 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
 }
 .modal.small { width: min(440px, calc(100vw - 24px)); }
+/* "A file named ... already exists" (app.js and files.js): three answers in a
+   row, or two columns with the "(all)" ones. */
+.modal.exists { width: min(560px, calc(100vw - 24px)); z-index: 60; }
+.modal-back.exists-back { z-index: 55; }  /* over any other dialog */
+.exists-body { padding: 14px 16px 4px; display: flex; flex-direction: column; gap: 6px; }
+.exists-body p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.exists-body small { color: var(--muted); overflow-wrap: anywhere; }
+.exists-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px 16px 16px; }
+.exists-choices.two { grid-template-columns: 1fr 1fr; }
 .modal-head {
   display: flex;
   justify-content: space-between;

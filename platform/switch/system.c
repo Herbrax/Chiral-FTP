@@ -46,6 +46,11 @@ system_storage_roots(system_root_t *out, int max) {
   return n;
 }
 
+unsigned
+system_storage_changes(void) {
+  return usb_drives_changes();  // moves on each time the drive table is redone
+}
+
 /* Size and free space: one answer for the SD card -- every root but the
    USB drives is on it -- asked of its filesystem (fsFsGetTotalSpace/
    GetFreeSpace, what statvfs does underneath), and one per USB drive
@@ -141,12 +146,20 @@ system_local_ip(char *buf, size_t size) {
 
 void
 system_device_name(char *buf, size_t size) {
+#if defined(__SWITCH2__)
+  snprintf(buf, size, "Nintendo Switch 2");
+#else
   snprintf(buf, size, "Nintendo Switch");
+#endif
 }
 
 const char *
 system_device_kind(void) {
+#if defined(__SWITCH2__)
+  return "switch2";
+#else
   return "switch";
+#endif
 }
 
 int

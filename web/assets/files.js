@@ -1,6 +1,6 @@
 /* chiral-ftp web UI: the console file manager. Browse the console's storage, download
-   files to this device, upload from it (button or drag and drop), and copy,
-   move, rename or delete on the console. */
+   files to this device, upload files and folders from it (buttons or drag and
+   drop), and copy, move, rename or delete on the console. */
 (function () {
   "use strict";
 
@@ -389,6 +389,7 @@
           refresh();
         }
         state.jobsFinished = j.finished;
+        consoleAsk(j.ask);
         var show = j.running || j.queued;
         $("job").classList.toggle("hidden", !show);
         if (!show) break;
@@ -403,25 +404,189 @@
     state.polling = false;
   }
 
+  /* ---------- "A file named ... already exists" ----------
+     The question the console's own screen asks too (app/ui.cpp, ConflictAsk).
+     The console's copies and moves bring theirs with their progress
+     (/api/fs/jobs: "ask"), answered at /api/ask by whichever screen answers
+     first; uploads from this page ask here. q: name, folder, keep_as,
+     have_size, have_mtime, new_size, new_mtime, open (the "(all)" answers
+     mean something) and others; done(choice, all). */
+
+  var policy = 4;      // Settings > When the file already exists (/api/state); 4: Ask me
+  var askBox = null;   // the question showing: { id (the console's), back, box, skip }
+
+  function describe(size, mtime) {
+    return [fmtSize(size), mtime > 0 ? fmtDate(mtime) : ""].filter(Boolean).join(", ") || "?";
+  }
+
+  function existsDialog(q, done) {
+    closeExists();
+    var back = el("div", "modal-back exists-back"), box = el("div", "modal exists");
+    box.setAttribute("role", "dialog");
+    var head = el("div", "modal-head");
+    head.appendChild(el("span", null, "A file named \"" + q.name + "\" already exists"));
+    box.appendChild(head);
+    var body = el("div", "exists-body");
+    body.appendChild(el("p", null, "In " + q.folder + ". Do you want to replace it?"));
+    body.appendChild(el("small", null, "Already there: " + describe(q.have_size, q.have_mtime) + " · New: " + describe(q.new_size, q.new_mtime)));
+    if (q.keep_as) body.appendChild(el("small", null, "Keep duplicate saves the new one as \"" + q.keep_as + "\"."));
+    if (q.others > 0) body.appendChild(el("small", null, "Other files with this problem: " + q.others));
+    box.appendChild(body);
+    var choices = el("div", "exists-choices" + (q.open ? " two" : ""));
+    var list = [["Replace", "replace", false, "danger"]];
+    if (q.open) list.push(["Replace (all)", "replace", true, "danger"]);
+    list.push(["Skip", "skip", false, ""]);
+    if (q.open) list.push(["Skip (all)", "skip", true, ""]);
+    if (q.keep_as) {
+      list.push(["Keep duplicate", "keep", false, "primary"]);
+      if (q.open) list.push(["Keep duplicates (all)", "keep", true, "primary"]);
+    }
+    list.forEach(function (b) {
+      var btn = el("button", "btn" + (b[3] ? " " + b[3] : ""), b[0]);
+      btn.type = "button";
+      btn.onclick = function () { closeExists(); done(b[1], b[2]); };
+      choices.appendChild(btn);
+    });
+    box.appendChild(choices);
+    document.body.appendChild(back);
+    document.body.appendChild(box);
+    askBox = { id: q.id || 0, back: back, box: box, skip: function () { closeExists(); done("skip", false); } };
+  }
+
+  function closeExists() {
+    if (!askBox) return;
+    askBox.back.remove();
+    askBox.box.remove();
+    askBox = null;
+  }
+
+  // The console's question: up while it waits, gone once answered anywhere.
+  function consoleAsk(q) {
+    if (!q) {
+      if (askBox && askBox.id) closeExists();
+      return;
+    }
+    if (askBox && (askBox.id === q.id || !askBox.id)) return;  // showing it, or one of this page's own
+    existsDialog(q, function (choice, all) {
+      call("/api/ask", { id: q.id, choice: choice, all: all ? 1 : 0 }).catch(function () {});
+    });
+  }
+
   /* ---------- uploads from this device ---------- */
 
   var uploadQueue = [], uploading = false;
 
   function queueUploads(files) {
     if (!state.path) return toast(dev("Open a folder on the console first", "Open a folder first"), true);
-    Array.prototype.forEach.call(files, function (f) {
+    queueItems(Array.prototype.map.call(files, function (f) { return { file: f, rel: "" }; }), state.path);
+  }
+
+  /* items: { file, rel }, rel being the folder it goes in under dir ("" for
+     dir itself, "Photos/2026" for a folder's contents). Each folder they go
+     into is listed first, once: a name already there is a question
+     (existsDialog), and knowing them all up front says how many there are. */
+  async function queueItems(items, dir) {
+    var batch = { all: null, conflicts: 0 }, listed = {};
+    var targets = new Set(items.map(function (it) { return it.rel ? join(dir, it.rel) : dir; }));
+    for (var t of targets) {
+      listed[t] = new Map();
+      try {
+        var data = await call("/api/local/list", { path: t }, "GET");
+        data.entries.forEach(function (e) { listed[t].set(e.name, e); });
+      } catch (e) { /* nothing there yet */ }
+    }
+    items.forEach(function (it) {
       var row = el("div", "fm-up");
       var bar = el("div", "bar");
       var fill = el("div");
       bar.appendChild(fill);
-      var label = el("span", null, f.name + " · waiting");
+      var shown = it.rel ? it.rel + "/" + it.file.name : it.file.name;
+      var label = el("span", null, shown + " · waiting");
       row.appendChild(bar);
       row.appendChild(label);
       $("uploads").appendChild(row);
-      uploadQueue.push({ file: f, dir: state.path, row: row, fill: fill, label: label });
+      var target = it.rel ? join(dir, it.rel) : dir;
+      var have = listed[target].get(it.file.name) || null;
+      if (have) batch.conflicts++;
+      uploadQueue.push({ file: it.file, shown: shown, dir: target, row: row, fill: fill, label: label,
+                         have: have, taken: listed[target], batch: batch });
     });
     $("uploads").classList.remove("hidden");
     if (!uploading) nextUpload();
+  }
+
+  /* What Keep duplicate would call it: the server picks the same free name. */
+  function freeName(name, taken) {
+    var dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+    for (var n = 1; n < 1000; n++) {
+      var alt = stem + " (" + n + ")" + ext;
+      if (!taken.has(alt)) return alt;
+    }
+    return "";
+  }
+
+  /* Folders: their folders are made on the console first, outermost first,
+     then their files go in. The upload API writes into a folder that exists.
+     A folder that is already there is fine (its files are added to it), so a
+     failed mkdir doesn't stop anything: if it really couldn't be made, each of
+     its files says so. dirs: the folders to make, relative to the open folder
+     (a dropped empty folder is in it too); items as for queueItems. */
+  async function queueTree(items, dirs) {
+    if (!state.path) return toast(dev("Open a folder on the console first", "Open a folder first"), true);
+    var dir = state.path, all = new Set(dirs || []);
+    items.forEach(function (it) {
+      var parts = it.rel ? it.rel.split("/") : [];
+      for (var i = 1; i <= parts.length; i++) all.add(parts.slice(0, i).join("/"));
+    });
+    var make = Array.from(all).sort(function (a, b) { return a.split("/").length - b.split("/").length || (a < b ? -1 : 1); });
+    for (var i = 0; i < make.length; i++) {
+      try { await call("/api/local/mkdir", { path: join(dir, make[i]) }); } catch (e) { /* already there, or its files say why */ }
+    }
+    if (make.length && dir === state.path) refresh();
+    if (items.length) queueItems(items, dir);
+  }
+
+  /* What a drop holds, walked: the folders in it come as entries, whose
+     contents are read in batches (readEntries answers at most 100 at a time,
+     then an empty batch). Unreadable items are skipped. */
+  async function walkDrop(entries) {
+    var out = { items: [], dirs: [] };
+    function fileOf(entry) { return new Promise(function (res, rej) { entry.file(res, rej); }); }
+    function readAll(reader) {
+      return new Promise(function (res, rej) {
+        var all = [];
+        (function next() {
+          reader.readEntries(function (batch) {
+            if (!batch.length) return res(all);
+            all = all.concat(Array.prototype.slice.call(batch));
+            next();
+          }, rej);
+        })();
+      });
+    }
+    async function visit(entry, rel) {
+      try {
+        if (entry.isFile) {
+          out.items.push({ file: await fileOf(entry), rel: rel });
+        } else if (entry.isDirectory) {
+          var here = rel ? rel + "/" + entry.name : entry.name;
+          out.dirs.push(here);
+          var kids = await readAll(entry.createReader());
+          for (var i = 0; i < kids.length; i++) await visit(kids[i], here);
+        }
+      } catch (e) { /* unreadable: skipped */ }
+    }
+    for (var i = 0; i < entries.length; i++) await visit(entries[i], "");
+    return out;
+  }
+
+  /* The folder picker's files carry their path inside the folder picked
+     ("Photos/2026/a.jpg"): the folder part is where each one goes. */
+  function pickedFolder(files) {
+    return Array.prototype.map.call(files, function (f) {
+      var p = f.webkitRelativePath || f.name;
+      return { file: f, rel: p.lastIndexOf("/") > 0 ? p.slice(0, p.lastIndexOf("/")) : "" };
+    });
   }
 
   function nextUpload() {
@@ -437,15 +602,44 @@
       return;
     }
     uploading = true;
+    if (!u.have) return send(u, false);
+    /* The name is taken: the policy in Settings, or the question, or the
+       batch's "(all)" answer. Resume can't happen from a browser: it keeps
+       both, as these uploads always did. */
+    u.batch.conflicts--;  // this one: what's left is what "(all)" would cover
+    var choice = policy === 1 ? "replace" : policy === 2 ? "skip" : policy === 4 ? u.batch.all : "keep";
+    if (choice) return decided(u, choice);
+    var keepAs = freeName(u.file.name, u.taken);
+    existsDialog({
+      name: u.file.name, folder: u.dir, keep_as: keepAs,
+      have_size: u.have.dir ? -1 : u.have.size, have_mtime: u.have.mtime,
+      new_size: u.file.size, new_mtime: Math.floor(u.file.lastModified / 1000),
+      open: u.batch.conflicts > 0, others: u.batch.conflicts
+    }, function (c, all) {
+      if (all) u.batch.all = c;
+      decided(u, c);
+    });
+  }
+
+  function decided(u, choice) {
+    if (choice === "skip") {
+      u.row.classList.add("done");
+      u.label.textContent = u.shown + " · skipped (already there)";
+      return nextUpload();
+    }
+    send(u, choice === "replace");
+  }
+
+  function send(u, replace) {
     var xhr = new XMLHttpRequest();
     var started = Date.now();
-    xhr.open("PUT", "/api/fs/upload?" + encode({ dir: u.dir, name: u.file.name, overwrite: $("replace").checked ? 1 : 0 }));
+    xhr.open("PUT", "/api/fs/upload?" + encode({ dir: u.dir, name: u.file.name, overwrite: replace ? 1 : 0 }));
     xhr.upload.onprogress = function (ev) {
       if (!ev.lengthComputable) return;
       var pct = Math.round(ev.loaded * 100 / ev.total);
       var secs = (Date.now() - started) / 1000;
       u.fill.style.width = pct + "%";
-      u.label.textContent = u.file.name + " · " + pct + "% · " + fmtSize(ev.loaded) + " of " + fmtSize(ev.total) +
+      u.label.textContent = u.shown + " · " + pct + "% · " + fmtSize(ev.loaded) + " of " + fmtSize(ev.total) +
         (secs > 0.5 ? " · " + fmtSize(ev.loaded / secs) + "/s" : "");
     };
     xhr.onload = function () {
@@ -455,16 +649,16 @@
         u.row.classList.add("done");
         u.fill.style.width = "100%";
         u.label.textContent = data.path.split("/").pop() + " · uploaded (" + fmtSize(data.size) + ")";
-        if (u.dir === state.path) refresh();
+        if (u.dir === state.path || parent(u.dir) === state.path) refresh();
       } else {
         u.row.classList.add("failed");
-        u.label.textContent = u.file.name + " · failed: " + (data.error || "HTTP " + xhr.status);
+        u.label.textContent = u.shown + " · failed: " + (data.error || "HTTP " + xhr.status);
       }
       nextUpload();
     };
     xhr.onerror = function () {
       u.row.classList.add("failed");
-      u.label.textContent = u.file.name + " · failed: connection lost";
+      u.label.textContent = u.shown + " · failed: connection lost";
       nextUpload();
     };
     xhr.send(u.file);
@@ -478,6 +672,8 @@
   $("btn-mkdir").onclick = mkdir;
   $("btn-upload").onclick = function () { $("file-input").click(); };
   $("file-input").onchange = function () { queueUploads(this.files); this.value = ""; };
+  $("btn-upload-folder").onclick = function () { $("folder-input").click(); };
+  $("folder-input").onchange = function () { queueTree(pickedFolder(this.files)); this.value = ""; };
   $("check-all").onclick = function () {
     if (this.checked) state.entries.forEach(function (e) { if (!e.drive) state.selected.add(e.name); });
     else state.selected.clear();
@@ -496,7 +692,11 @@
   });
   document.addEventListener("click", function (ev) { if (menuOpen && !menuOpen.contains(ev.target)) closeMenu(); });
   document.addEventListener("keydown", function (ev) {
-    if (ev.key === "Escape") { closeMenu(); $("picker").classList.add("hidden"); }
+    if (ev.key === "Escape") {
+      if (askBox) return askBox.skip();  // Escape: leave this one alone
+      closeMenu();
+      $("picker").classList.add("hidden");
+    }
     if (ev.key === "Backspace" && document.activeElement === document.body && state.path) $("btn-up").click();
   });
 
@@ -519,7 +719,16 @@
     ev.preventDefault();
     dragDepth = 0;
     $("drop").classList.add("hidden");
-    queueUploads(ev.dataTransfer.files);
+    // Folders come only as entries, which must be taken now, inside the
+    // drop event; dataTransfer.files would give each folder as one empty item.
+    var entries = [];
+    Array.prototype.forEach.call(ev.dataTransfer.items || [], function (it) {
+      var entry = it.kind === "file" && it.webkitGetAsEntry ? it.webkitGetAsEntry() : null;
+      if (entry) entries.push(entry);
+    });
+    if (!entries.some(function (e) { return e.isDirectory; })) return queueUploads(ev.dataTransfer.files);
+    if (!state.path) return toast(dev("Open a folder on the console first", "Open a folder first"), true);
+    walkDrop(entries).then(function (found) { queueTree(found.items, found.dirs); });
   });
 
   // Start in the folder from the address (files.html#/switch/x), else the last
@@ -540,6 +749,7 @@
     onComputer = st.platform === "host";
     onPhone = st.platform === "android";
     onTV = st.kind === "androidtv";
+    if (st.settings && st.settings.policy != null) policy = st.settings.policy;
     applyDevice();
   }).catch(function () { /* the console wording stays */ });
 })();

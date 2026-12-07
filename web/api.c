@@ -548,9 +548,10 @@ api_fs_copy(req_t *r) {
     free(copy);
     return fail(r->conn, "Choose a folder to copy into");
   }
+  const unsigned long batch = queue_new_batch();
   for(char *line = strtok_r(copy, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
     if(!valid_path(line) || !strcmp(line, "/")) continue;
-    if(!fsjob_add(move, line, target)) added++;
+    if(!fsjob_add(batch, move, line, target)) added++;
   }
   free(copy);
   if(!added) return fail(r->conn, "Nothing to copy");
@@ -571,8 +572,23 @@ api_fs_jobs(req_t *r) {
   json_str(&b, st.target);
   strbuf_append(&b, ",\"error\":");
   json_str(&b, st.error);
+  ask_json(&b);
   strbuf_append(&b, "}");
   return send_json(r->conn, MHD_HTTP_OK, &b);
+}
+
+/* The answer to the "already exists" question /api/poll and /api/fs/jobs
+   carry: id, choice (replace, skip or keep) and all=1 for the rest of its
+   batch. The native UI may have answered it first; then nothing happens. */
+static enum MHD_Result
+api_ask(req_t *r) {
+  const char *choice = arg(r, "choice", "");
+  int c = !strcmp(choice, "replace") ? ASK_REPLACE : !strcmp(choice, "skip") ? ASK_SKIP
+        : !strcmp(choice, "keep") ? ASK_KEEP : 0;
+
+  if(!c) return fail(r->conn, "Choose replace, skip or keep");
+  ask_answer((unsigned long)arg_ll(r, "id", 0), c, arg_ll(r, "all", 0) == 1);
+  return ok(r->conn);
 }
 
 /* ---- queue ----------------------------------------------------------- */
@@ -592,6 +608,7 @@ api_queue_add(req_t *r) {
   if(!session_server(&s)) return fail(r->conn, "Not connected");
   if(!valid_path(target)) return fail(r->conn, "Invalid target folder");
   if(!(copy = strdup(arg(r, "items", "")))) return fail(r->conn, "Out of memory");
+  const unsigned long batch = queue_new_batch();
   for(char *line = strtok_r(copy, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
     char *fields[4] = {0};
     char *fsave = NULL;
@@ -604,7 +621,7 @@ api_queue_add(req_t *r) {
     if(n < 2 || !valid_path(fields[1])) continue;
     if(!path_is_safe_name(path_basename(fields[1]))) continue;
     path_join(dest, sizeof(dest), target, path_basename(fields[1]));
-    if(!queue_add(upload ? QUEUE_UPLOAD : QUEUE_DOWNLOAD, &s,
+    if(!queue_add(batch, upload ? QUEUE_UPLOAD : QUEUE_DOWNLOAD, &s,
                   upload ? fields[1] : dest, upload ? dest : fields[1],
                   fields[0][0] == 'd', n > 2 ? strtoll(fields[2], NULL, 10) : -1,
                   n > 3 ? strtoll(fields[3], NULL, 10) : -1)) {
@@ -641,6 +658,7 @@ api_poll(req_t *r) {
   last = log_json(&b, since);
   strbuf_printf(&b, ",\"log_seq\":%lu,\"queue\":", last);
   queue_json(&b, tab, QUEUE_ITEMS_LIMIT);
+  ask_json(&b);  // a transfer or copy waiting on "already exists" (queue.h)
   strbuf_append(&b, "}");
   return send_json(r->conn, MHD_HTTP_OK, &b);
 }
@@ -693,6 +711,7 @@ api_request(struct MHD_Connection *conn, const char *url, const char *body,
   else if(!strcmp(url, "/api/fs/download")) ret = api_fs_download(&r);
   else if(!strcmp(url, "/api/fs/copy")) ret = api_fs_copy(&r);
   else if(!strcmp(url, "/api/fs/jobs")) ret = api_fs_jobs(&r);
+  else if(!strcmp(url, "/api/ask")) ret = api_ask(&r);
   else if(!strcmp(url, "/api/fs/cancel")) {
     fsjob_cancel_all();
     ret = ok(conn);

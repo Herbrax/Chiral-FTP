@@ -337,16 +337,18 @@ void paste_into(Pane &dst) {
   const int n = (int)g_clip.items.size();
   if(!dst.remote && !g_clip.remote) {
     int added = 0;
-    for(auto &e : g_clip.items) if(!fsjob_add(g_clip.cut, join(g_clip.dir, e.name).c_str(), dst.path.c_str())) added++;
+    const unsigned long batch = queue_new_batch();
+    for(auto &e : g_clip.items) if(!fsjob_add(batch, g_clip.cut, join(g_clip.dir, e.name).c_str(), dst.path.c_str())) added++;
     if(added) show_toast(trf(g_clip.cut ? N_("Moving {0} items to {1}") : N_("Copying {0} items to {1}"), {std::to_string(added), dst.path}));
   } else if(dst.remote != g_clip.remote) {
     ftp_server_t s;
     if(!g.connected || !session_server(&s)) return;
     int added = 0;
+    const unsigned long batch = queue_new_batch();
     for(auto &e : g_clip.items) {
       const std::string from = join(g_clip.dir, e.name), to = join(dst.path, e.name);
       const bool up = !g_clip.remote;
-      if(!queue_add(up ? QUEUE_UPLOAD : QUEUE_DOWNLOAD, &s, up ? from.c_str() : to.c_str(), up ? to.c_str() : from.c_str(),
+      if(!queue_add(batch, up ? QUEUE_UPLOAD : QUEUE_DOWNLOAD, &s, up ? from.c_str() : to.c_str(), up ? to.c_str() : from.c_str(),
                     e.dir, e.dir ? -1 : e.size, e.mtime))
         added++;
     }
@@ -1273,7 +1275,7 @@ float page_settings_m(float x, float y, float w) {
       if(chooser(cx, cy, iw, Settings::policy_name(s.policy))) {
         Menu *m = new Menu;
         m->title = tr("When the file already exists");
-        const int order[4] = {POLICY_RESUME, POLICY_OVERWRITE, POLICY_SKIP, POLICY_RENAME};
+        const int order[5] = {POLICY_ASK, POLICY_RESUME, POLICY_OVERWRITE, POLICY_SKIP, POLICY_RENAME};
         for(int pol : order) {
           m->items.push_back({Settings::policy_name(pol), [pol] {
             settings_t t = settings_get();

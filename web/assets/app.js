@@ -9,7 +9,7 @@
   var state = {
     connected: false,
     server: null,
-    settings: { connections: 5, max_connections: 30, policy: 0, preserve_mtime: 1, retries: 2 },
+    settings: { connections: 5, max_connections: 30, policy: 4, preserve_mtime: 1, retries: 2 },
     prefs: { show_hidden: true, save_pass: true },
     platform: "switch",  // "host" on a computer: see dev()
     sites: [],
@@ -118,6 +118,73 @@
     var d = new Date(t * 1000);
     return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " +
       pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  /* ---------- "A file named ... already exists" ----------
+     A transfer whose target is taken waits in chiral-ftp for an answer
+     (engine/queue.h, ask_conflict); /api/poll carries the question and
+     /api/ask answers it. The app's own screen shows it too: whichever answers
+     first wins, and the other's copy goes away. Same as files.js. */
+
+  var askBox = null;  // { id, back, box }
+
+  function existsDialog(q) {
+    closeExists();
+    function make(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+    function describe(size, mtime) { return [fmtSize(size), mtime > 0 ? fmtDate(mtime) : ""].filter(Boolean).join(", ") || "?"; }
+    var back = make("div", "modal-back exists-back"), box = make("div", "modal exists");
+    box.setAttribute("role", "dialog");
+    var head = make("div", "modal-head");
+    head.appendChild(make("span", null, "A file named \"" + q.name + "\" already exists"));
+    box.appendChild(head);
+    var body = make("div", "exists-body");
+    body.appendChild(make("p", null, "In " + q.folder + ". Do you want to replace it?"));
+    body.appendChild(make("small", null, "Already there: " + describe(q.have_size, q.have_mtime) + " · New: " + describe(q.new_size, q.new_mtime)));
+    if (q.keep_as) body.appendChild(make("small", null, "Keep duplicate saves the new one as \"" + q.keep_as + "\"."));
+    if (q.others > 0) body.appendChild(make("small", null, "Other files with this problem: " + q.others));
+    box.appendChild(body);
+    var choices = make("div", "exists-choices" + (q.open ? " two" : ""));
+    var list = [["Replace", "replace", false, "danger"]];
+    if (q.open) list.push(["Replace (all)", "replace", true, "danger"]);
+    list.push(["Skip", "skip", false, ""]);
+    if (q.open) list.push(["Skip (all)", "skip", true, ""]);
+    if (q.keep_as) {
+      list.push(["Keep duplicate", "keep", false, "primary"]);
+      if (q.open) list.push(["Keep duplicates (all)", "keep", true, "primary"]);
+    }
+    list.forEach(function (b) {
+      var btn = make("button", "btn" + (b[3] ? " " + b[3] : ""), b[0]);
+      btn.type = "button";
+      btn.onclick = function () { answerExists(q.id, b[1], b[2]); };
+      choices.appendChild(btn);
+    });
+    box.appendChild(choices);
+    document.body.appendChild(back);
+    document.body.appendChild(box);
+    askBox = { id: q.id, back: back, box: box };
+  }
+
+  function answerExists(id, choice, all) {
+    closeExists();
+    api("/api/ask", { id: id, choice: choice, all: all ? 1 : 0 }).catch(function () {});
+  }
+
+  function closeExists() {
+    if (!askBox) return;
+    askBox.back.remove();
+    askBox.box.remove();
+    askBox = null;
+  }
+
+  // Each poll: the oldest question up while it waits, gone once answered anywhere.
+  function showExists(q) {
+    if (!q) return closeExists();
+    if (!askBox || askBox.id !== q.id) existsDialog(q);
   }
 
   function fmtEta(sec) {
@@ -780,6 +847,7 @@
   }
 
   document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && askBox) return answerExists(askBox.id, "skip", false);  // leave this one alone
     if (ev.key === "Escape") {
       hideMenu();
       if (openModals.length) hideModal(openModals[openModals.length - 1]);
@@ -1413,6 +1481,7 @@
         remotePane.load("");
       }
       state.drops = data.drops;
+      showExists(data.ask);
       if (data.queue.running) delay = 600;
     } catch (e) {
       if (!offline) {

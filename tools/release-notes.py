@@ -64,6 +64,17 @@ Updating: chiral-ftp 1.2 and later offer new versions themselves. From an
 older one, replace the `.nro`. Your settings and saved sites stay in
 `/switch/chiral-ftp`.
 """
+if "chiral-ftp-switch2.nro" in present:
+    notes += """
+**Nintendo Switch 2** (homebrew under kaiHEN)
+
+1. Download `chiral-ftp-switch2.nro` below.
+2. Copy it into `/switch` on your SD card.
+3. Start it from hbmenu.
+
+The Switch 2 build is new: if something doesn't work, please say so on
+GitHub. Your settings and saved sites stay in `/switch/chiral-ftp`.
+"""
 apks = [f for f in present if f.endswith(".apk")]
 if apks:
     notes += f"""

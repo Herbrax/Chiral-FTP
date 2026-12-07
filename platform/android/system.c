@@ -91,6 +91,13 @@ system_storage_roots(system_root_t *out, int max) {
   return n;
 }
 
+unsigned
+system_storage_changes(void) {
+  /* Nothing says when a card or drive comes or goes here yet: the
+     drive list is made again when asked for, as before. */
+  return 0;
+}
+
 long long
 system_free_space(const char *path, long long *total) {
   struct statvfs vfs;

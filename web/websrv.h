@@ -13,6 +13,9 @@ extern "C" {
 
 int websrv_start(unsigned short port);  /* 0, or -1 with errno */
 void websrv_stop(void);                 /* asks; websrv_running() turns 0 when done */
+void websrv_join(void);                 /* waits for the serve thread to fully exit;
+                                           call from the exit/main thread only, after
+                                           websrv_stop() -- never from a web worker */
 int websrv_running(void);
 unsigned short websrv_port(void);
 /* Who may connect, from the next websrv_start(): 0 (the default) anyone on

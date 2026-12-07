@@ -709,6 +709,76 @@ the banner, which exists because it is the one thing the user can change.
 - `web/websrv.c` serves the brand mark as `/favicon.ico`; an `.nro` has no
   dashboard `icon0.png` to reuse.
 
+### 4.10 The Switch 2 (1.3)
+
+- **`make PLATFORM=switch2` is the Switch's code built with libounce**
+  (ouncebrew's libnx for Switch 2, from
+  [ounce-devkit](https://github.com/ouncebrew/ounce-devkit), run under kaiHEN's
+  hbmenu). There is no `platform/switch2/`: the Makefile maps it to
+  `platform/switch` (`PLATFORM_DIR`), whose `platform.mk` then includes
+  `libounce/switch2_rules`, uses `$(SWITCH2_CPU)` (`-mcpu=cortex-a78c+crypto`)
+  and defines `__SWITCH2__`. Its build folder (`.build-switch2`), dependencies
+  (`.deps/switch2`, from `build-switch-deps.sh switch2` and
+  `build-switch2-usbfs2rw.sh`) and file (`chiral-ftp-switch2.nro`) are
+  its own, so the two builds never share an object.
+- **What `__SWITCH2__` changes, all in `platform/switch`:** the device name
+  ("Nintendo Switch 2") and kind (`switch2`, badge NS2 in `app/ui.cpp`),
+  `CHIRAL_PLATFORM_ID`/`NAME`, the updater's key (`switch2`, so a Switch 2 is
+  never offered `chiral-ftp.nro`) and About's thanks (libounce is ISC and
+  carries mimalloc, MIT: both want their notice).
+- **Why it can work unchanged:** libounce keeps libnx's API, including the
+  framebuffer (`framebufferCreate`/`MakeLinear`, a linear shadow buffer copied
+  into the display's images), pl's fonts (new commands underneath), hid and the
+  applet. Read before trusting: the socket service allows few sessions
+  (SW2Transfer, a Switch 2 file server, notes 16 at most), and up to 30
+  transfers plus the servers may hit that.
+- **USB drives are not libusbhsfs there.** libounce keeps libnx's Switch 1
+  `usb:hs` client unchanged, and the Switch 2's `usb:hs` takes other commands
+  (a domain session; root cmd 0 is OpenClientSession with a 0x28-byte filter,
+  not BindClientProcess; one BindBuffer per endpoint, then BatchBufferAsync by
+  offset). The 1.3-beta's first build linked libusbhsfs anyway: no drive
+  ever appeared. The Switch 2 now uses **usbfs2rw** from
+  [USB Tool for Switch 2](https://github.com/ignotusbucius/usbtool-ns2)
+  (ignotusbucius; its owner told the maintainer it is open source, though the
+  repository had no licence file at commit `259379e`), built with its own
+  Makefile by `tools/build-switch2-usbfs2rw.sh`. It mounts FAT12/16/32 and
+  exFAT volumes (FatFs), not NTFS or ext, of one drive as `ums0:`..`ums7:`,
+  so the router in `usb_drives.c` is unchanged. Only starting and stopping
+  differ (`#if defined(__SWITCH2__)` there), copied from USB Tool's `main()`:
+  `usbfs2_init`, one `usbfs2_mount`, `usbfs2_poll` about once a second (on a
+  thread of ours, under `g_call`: unplugging signals nothing, so the poll's
+  TEST UNIT READY is what notices), `usbfs2_exit` at the end, which flushes.
+  What it says goes to `/switch/chiral-ftp/usb.log` (every `usb:hs` step at
+  start, then events and errors). chmod and utimes answer ENOTSUP on these
+  drives (FAT has neither); the engine ignores both on files, FTP MFMT says
+  550.
+- **Panes follow drives coming and going** (both Switches):
+  `system_storage_changes()` returns `usb_drives_changes()`, which moves on
+  each time the drive table is redone, and `watch_drives()` in `app/ui.cpp`
+  compares the drive list before and after. It doesn't stat the pane's
+  folder, because the router answers a drive's root as a folder even when its
+  stat fails (`root_stat`). Every other platform returns 0, so nothing there
+  changes.
+- **`pthread_detach` is safe:** devkitPro's libsysbase checks the weak
+  `__syscall_thread_detach` (which neither libnx nor libounce defines) and
+  returns `ENOSYS`; it never jumps to 0 with this devkitA64 (r29.2). The
+  threads simply stay joinable, as on the Switch.
+- **Building it here:** the maintainer's devkitPro doesn't have the [ounce]
+  packages. ounce-devkit's own Docker image (`docker build -t ounce-devkit .`
+  in a clone of it: devkitPro's image plus libounce, OunceVK and libkaihen)
+  builds it, from a copy of the repo (kept out of the repo, like the Linux
+  build). First proven with the devkit's GLES example and SW2Transfer, then
+  this app; the 1.2-era build started on the maintainer's Switch 2.
+- **Release:** `make PLATFORM=switch2 release` adds `chiral-ftp-switch2.nro`
+  to `release/` with its install steps; `latest_version.json`'s `switch2` key
+  takes it. `.github/workflows/switch2.yml` builds it on a push to `dev` and
+  by hand: devkitPro's `devkita64` image, plus ounce-devkit's `install.sh` at
+  a pinned commit with its SHA-256 checked (it adds pkg.ouncebrew.org after
+  checking the signing key and installs libounce). That's what ounce-devkit's
+  Dockerfile does. New Release has no Switch 2 tick yet. The image is
+  `:latest`, so its devkitA64 may be newer than the r29.2 the
+  `pthread_detach` note above was checked with.
+
 ---
 
 ## 5. Shared-code lessons that aren't about either console
@@ -884,6 +954,7 @@ again with another to see it add, then delete both draft and tag.
   above `### Install`, and install steps and checksums are rewritten. A PS5 file
   added this way moves the tag by one commit that only changes `contentVersion`.
   Tags from before New Release (v1.1 and older) can't be built from here.
+  The Switch 2 (§4.10) has a workflow (`switch2.yml`) but no tick yet.
 - **"Latest":** only a release with every platform, and no newer one, becomes
   GitHub's latest, because the download page and the PS5 homebrew catalog would
   find the rest missing. It happens by itself when published; publishing a draft
@@ -1110,9 +1181,6 @@ probe built exactly like Goldleaf proved the Switch's USB drives (§1).
 
 - **BFTTF decoding** (§4.4) — the whole of Japanese, Korean and Chinese
   depends on it, plus bundling a Noto Sans Arabic.
-- **USB mass storage** via libusbhsfs — needs either a prefix-aware path
-  layer in `engine/` or a mapping of `ums0:` onto a synthetic `/usb0` root,
-  because of the unprefixed-paths rule in §1.
 - **Save data and NAND**, the way [xftpd](https://github.com/p-sam/xftpd)
   does it: `fsdev` mounts with elevated filesystem permissions, plus
   title-ID/user-ID lookup so the listing is readable.

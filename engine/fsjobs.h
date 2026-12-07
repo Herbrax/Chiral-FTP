@@ -16,9 +16,12 @@ typedef struct fsjob_stats {
   char error[300];        // why the last one failed
 } fsjob_stats_t;
 
-/* Copies (or moves) src into the folder dst_dir, keeping its name; when that
-   name is taken, the copy becomes "name (2).ext". 0, or -1 if not queued. */
-int fsjob_add(int move, const char *src, const char *dst_dir);
+/* Copies (or moves) src into the folder dst_dir, keeping its name. When that
+   name is taken, a folder is merged into the one there, and a file follows
+   the policy in Settings: by default it asks (queue.h, ask_conflict), and
+   Keep duplicate makes "name (1).ext". batch: queue_new_batch(), one per user
+   action. 0, or -1 if not queued. */
+int fsjob_add(unsigned long batch, int move, const char *src, const char *dst_dir);
 void fsjob_cancel_all(void);
 /* Cancels whatever is running, ends the worker and waits for it. For the
    same reason as session_stop_keepalive(): nothing of ours should still be

@@ -9,6 +9,7 @@
 
 **The ultimate file manager and FTP interface, on every machine you own.**
 chiral-ftp is cross-platform: it runs on the **PS5**, the **Nintendo Switch**,
+the **Nintendo Switch 2**,
 **Windows**, the **Mac**, **Linux** and **Android** (phones, tablets, foldables
 and Android TV). It's used with a controller on the TV, a keyboard and mouse
 on a computer, or touch on a phone, and works in the spirit of FileZilla.
@@ -19,6 +20,7 @@ from another in two presses. And every copy [updates itself](#updates).
 |---|---|
 | **PS5** | a native title on the dashboard, via ShadowMountPlus |
 | **Nintendo Switch** | homebrew (`.nro`) from hbmenu |
+| **Nintendo Switch 2** | homebrew (`chiral-ftp-switch2.nro`) from hbmenu under kaiHEN |
 | **Mac** | a `.dmg` with `chiral-ftp.app` (macOS 27 or later, Apple silicon) |
 | **Linux** | an `.AppImage` (x86_64 or ARM64) |
 | **Windows** | one `.exe` (Windows 10 or 11, x64; runs on Windows on ARM too) |
@@ -127,6 +129,33 @@ manager, over the FTP server and in the web app.
 
 Settings, saved sites, history and host keys are kept in
 `/switch/chiral-ftp`, so updates keep them.
+
+## Nintendo Switch 2
+
+**Requirements:** a Switch 2 running homebrew under **kaiHEN**, with
+**hbmenu**.
+
+**Install**
+
+1. Download `chiral-ftp-switch2.nro` from the releases (not `chiral-ftp.nro`,
+   which is for the Switch).
+2. Copy it into `/switch` on the SD card.
+3. Start it from hbmenu.
+
+It is the Switch app built for the Switch 2 with
+[libounce](https://github.com/ouncebrew/libounce). On the other devices'
+Quick connect lists it is a "Nintendo Switch 2", with an NS2 badge.
+
+**USB drives** formatted **FAT32 or exFAT** show up in the drive list within
+a second of being plugged in, as `/usb0`, in the file manager, over the FTP
+server and in the web app. One drive at a time, and NTFS and ext4 drives
+don't show up on the Switch 2 (they do on the Switch). Before pulling a
+drive out, let any copy to it finish. If a drive doesn't show up, the file
+`/switch/chiral-ftp/usb.log` on the SD card says why; please attach it to a
+bug report.
+
+Settings, saved sites, history and host keys are kept in
+`/switch/chiral-ftp`.
 
 ## Windows, Mac and Linux
 
@@ -273,6 +302,7 @@ version**.
 | **Windows, Mac, Linux** | Replaces the `.exe`, the `.app` or the AppImage where it is, and restarts on the new version. |
 | **Android** | Downloads the new APK and opens Android's installer. Your settings stay. |
 | **Nintendo Switch** | Replaces the `.nro` you started, under the same name, then closes. Open it again from hbmenu. |
+| **Nintendo Switch 2** | The same as the Switch, with the Switch 2 build. |
 | **PS5** | Closes, puts the new version in chiral-ftp's folder, and shows a notification when it's ready to open. It needs the ELF loader on port 9021, like chiral-ftp itself. |
 
 - **When a copy can't update itself**, you get the download page instead:
@@ -402,6 +432,7 @@ The same pages whichever device serves them: a computer, a PS5 or a Switch.
 ## Known gaps
 
 - **Switch: save data and system storage** (NAND) aren't reachable.
+- **Switch 2 USB drives**: FAT32 and exFAT only, one at a time.
 - **The SFTP server is on computers and Android only**; the consoles'
   server is FTP.
 - **Mac**: macOS 27 or later on Apple silicon only, and not notarized
@@ -413,6 +444,7 @@ The same pages whichever device serves them: a computer, a PS5 or a Switch.
 make PLATFORM=sdl          # ./chiral-ftp, a window on this computer (default)
 make PLATFORM=ps5          # dist/PPSA96024/ and its zip
 make PLATFORM=switch       # dist/chiral-ftp/chiral-ftp.nro
+make PLATFORM=switch2      # dist/chiral-ftp-switch2/chiral-ftp-switch2.nro (needs ounce-devkit)
 make PLATFORM=ps5 release     # adds the PS5 zip to release/, with SHA256SUMS
 make PLATFORM=switch release  # and the Switch .nro; the notes cover both
 make test                  # unit tests, and a check that every platform is complete
@@ -485,7 +517,8 @@ libssh2, libssh and libmicrohttpd).
 **Every platform also builds on GitHub Actions**, one workflow each, on every
 push to `dev`; a run's page has its file. **New Release** builds the ticked
 platforms and makes the release, with its notes from
-[CHANGELOG.md](CHANGELOG.md) and its checksums.
+[CHANGELOG.md](CHANGELOG.md) and its checksums. The Switch 2 has its
+workflow but no tick in New Release yet.
 
 The generators are Python 3; if your `python3` is called something else, pass
 it: `make PYTHON=python`. `tools/render-icon.py` regenerates the Switch icon,
@@ -558,6 +591,18 @@ chiral-ftp stands on the work of others. Thank you:
   **[NTFS-3G](https://github.com/tuxera/ntfs-3g)** and
   **[lwext4](https://github.com/gkostka/lwext4)**: they read USB drives
   (FAT, exFAT, NTFS, ext2/3/4).
+
+**Switch 2**
+
+- **[libounce](https://github.com/ouncebrew/libounce)** and
+  **[ounce-devkit](https://github.com/ouncebrew/ounce-devkit)** by ouncebrew:
+  libnx made for the Switch 2 (ISC, like libnx, with
+  [mimalloc](https://github.com/microsoft/mimalloc), MIT). The Switch 2
+  build is the Switch app compiled with them.
+- **usbfs2rw** from **[USB Tool](https://github.com/ignotusbucius/usbtool-ns2)**
+  by ignotusbucius, built into the Switch 2 app: it reads and writes USB
+  drives on the Switch 2, with **[FatFs](http://elm-chan.org/fsw/ff/)** by
+  ChaN (FAT and exFAT).
 
 **Everywhere**
 

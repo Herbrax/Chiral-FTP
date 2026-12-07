@@ -19,7 +19,7 @@ BACKEND = ['init', 'shutdown', 'pump', 'present', 'frame_begin', 'frame_end',
            'can_quit', 'startup_notice', 'report_startup_services',
            'about_file_manager', 'about_thanks', 'window_size', 'pointer_hand', 'open_url', 'open_file', 'to_background', 'copy_text', 'choose_folder', 'in_foreground']
 SYSTEM = ['system_data_dir_candidates', 'system_storage_roots',
-          'system_free_space', 'system_local_ip', 'system_notify',
+          'system_storage_changes', 'system_free_space', 'system_local_ip', 'system_notify',
           'system_timegm', 'system_language', 'system_renderable_languages',
           'system_script_fonts', 'system_ftpd_default_root', 'system_ftpd_full_root', 'system_networks', 'system_broadcasts',
           'system_device_name', 'system_device_kind']
@@ -78,7 +78,7 @@ for sub in ('engine', 'web', 'app'):
                 continue
             path = os.path.join(dirpath, n)
             text = open(path, encoding='utf8').read()
-            for m in re.finditer(r'__(SWITCH|PROSPERO|SCE)__', text):
+            for m in re.finditer(r'__(SWITCH2?|PROSPERO|SCE)__', text):
                 leaked.append('%s: %s' % (os.path.relpath(path, ROOT), m.group(0)))
 if leaked:
     bad += 1

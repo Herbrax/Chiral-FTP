@@ -282,9 +282,17 @@ const char *about_file_manager() {
 
 int about_thanks(const char *const **lines) {
   static const char *const kThanks[] = {
+#if defined(__SWITCH2__)
+      /* libounce is ISC (libnx's licence) and carries mimalloc (MIT): both ask for their notice.
+         USB drives here are usbfs2rw (USB Tool) with FatFs, not libusbhsfs. */
+      "libounce and ounce-devkit (ouncebrew), libnx and devkitPro (switchbrew, fincs, WinterMute), mimalloc,",
+      "ftpd (Michael Theall), NX-Shell (Joel16), websrv and ftpsrv (John T\xc3\xb6rnblom), libssh2, Mbed TLS,",
+      "GNU libmicrohttpd, Dear ImGui, Noto Sans, IBM Plex Mono, usbfs2rw from USB Tool (ignotusbucius), FatFs (ChaN).",
+#else
       "libnx and devkitPro (switchbrew, fincs, WinterMute), ftpd (Michael Theall), NX-Shell (Joel16),",
       "websrv and ftpsrv (John T\xc3\xb6rnblom), libssh2, Mbed TLS, GNU libmicrohttpd, Dear ImGui, Noto Sans, IBM Plex Mono,",
       "libusbhsfs (DarkMatterCore), NTFS-3G, lwext4.",
+#endif
   };
   *lines = kThanks;
   return (int)(sizeof(kThanks) / sizeof(kThanks[0]));

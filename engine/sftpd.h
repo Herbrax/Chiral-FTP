@@ -15,6 +15,7 @@
    login. 0, or -1 with errno. */
 int sftpd_start(const ftpd_config_t *c);
 void sftpd_stop(void);  // asks; sftpd_running() turns 0 when done
+void sftpd_join(void);  // waits for the listener+clients to fully exit (exit/main thread only)
 int sftpd_running(void);
 // New logins use the new credentials; sessions already logged in stay.
 void sftpd_set_config(const ftpd_config_t *c);

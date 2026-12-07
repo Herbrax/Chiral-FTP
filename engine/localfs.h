@@ -52,7 +52,7 @@ int localfs_unlink(const char *path);
 int localfs_rmdir(const char *path);
 /* Sets the folder holding path to 0777. 0 if that worked. */
 int localfs_open_up_parent(const char *path);
-/* dir/name, or "name (2).ext", "name (3).ext"... when that's taken. */
+/* dir/name, or "name (1).ext", "name (2).ext"... when that's taken. */
 int localfs_free_name(char *out, size_t size, const char *dir, const char *name);
 int localfs_delete(const char *path);
 /* True for the app's own data folder (data_dir) and anything in it, on a

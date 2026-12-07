@@ -5818,6 +5818,149 @@
    "zh": "chiral-ftp 现在关闭；请从 hbmenu 重新打开。",
    "ru": "chiral-ftp сейчас закроется; откройте его снова из hbmenu.",
    "ar": "سيُغلق chiral-ftp الآن؛ افتحه مجددًا من hbmenu."
+  },
+  {
+   "en": "Ask me",
+   "es": "Preguntarme",
+   "fr": "Me demander",
+   "it": "Chiedimi",
+   "ja": "確認する",
+   "ko": "물어보기",
+   "zh": "询问我",
+   "ru": "Спрашивать",
+   "ar": "اسألني"
+  },
+  {
+   "en": "A file named \"{0}\" already exists",
+   "es": "Ya existe un archivo llamado «{0}»",
+   "fr": "Un fichier nommé « {0} » existe déjà",
+   "it": "Esiste già un file chiamato \"{0}\"",
+   "ja": "「{0}」という名前のファイルはすでにあります",
+   "ko": "'{0}' 이름의 파일이 이미 있습니다",
+   "zh": "名为“{0}”的文件已存在",
+   "ru": "Файл с именем «{0}» уже существует",
+   "ar": "يوجد ملف باسم «{0}» بالفعل"
+  },
+  {
+   "en": "In {0}. Do you want to replace it?",
+   "es": "En {0}. ¿Quieres reemplazarlo?",
+   "fr": "Dans {0}. Voulez-vous le remplacer ?",
+   "it": "In {0}. Vuoi sostituirlo?",
+   "ja": "場所: {0}。置き換えますか？",
+   "ko": "위치: {0}. 바꾸시겠습니까?",
+   "zh": "位于 {0}。要替换它吗？",
+   "ru": "В папке {0}. Заменить его?",
+   "ar": "في {0}. هل تريد استبداله؟"
+  },
+  {
+   "en": "Already there: {0}",
+   "es": "Ya existente: {0}",
+   "fr": "Déjà présent : {0}",
+   "it": "Già presente: {0}",
+   "ja": "既存: {0}",
+   "ko": "기존: {0}",
+   "zh": "现有：{0}",
+   "ru": "Уже есть: {0}",
+   "ar": "الموجود: {0}"
+  },
+  {
+   "en": "New: {0}",
+   "es": "Nuevo: {0}",
+   "fr": "Nouveau : {0}",
+   "it": "Nuovo: {0}",
+   "ja": "新しいファイル: {0}",
+   "ko": "새 파일: {0}",
+   "zh": "新文件：{0}",
+   "ru": "Новый: {0}",
+   "ar": "الجديد: {0}"
+  },
+  {
+   "en": "Keep duplicate saves the new one as \"{0}\".",
+   "es": "«Conservar duplicado» guarda el nuevo como «{0}».",
+   "fr": "« Garder le doublon » l'enregistre sous « {0} ».",
+   "it": "\"Mantieni duplicato\" salva il nuovo come \"{0}\".",
+   "ja": "「複製を残す」を選ぶと、新しいファイルは「{0}」として保存されます。",
+   "ko": "'복제본 유지'를 선택하면 새 파일이 '{0}'(으)로 저장됩니다.",
+   "zh": "“保留副本”会将新文件另存为“{0}”。",
+   "ru": "«Сохранить копию» сохранит новый файл как «{0}».",
+   "ar": "«الاحتفاظ بنسخة مكررة» يحفظ الملف الجديد باسم «{0}»."
+  },
+  {
+   "en": "Other files with this problem: {0}",
+   "es": "Otros archivos con este problema: {0}",
+   "fr": "Autres fichiers dans ce cas : {0}",
+   "it": "Altri file con questo problema: {0}",
+   "ja": "同じ問題のある他のファイル: {0}",
+   "ko": "같은 문제가 있는 다른 파일: {0}",
+   "zh": "存在同样问题的其他文件：{0}",
+   "ru": "Других файлов с той же проблемой: {0}",
+   "ar": "ملفات أخرى بالمشكلة نفسها: {0}"
+  },
+  {
+   "en": "Replace",
+   "es": "Reemplazar",
+   "fr": "Remplacer",
+   "it": "Sostituisci",
+   "ja": "置き換え",
+   "ko": "바꾸기",
+   "zh": "替换",
+   "ru": "Заменить",
+   "ar": "استبدال"
+  },
+  {
+   "en": "Replace (all)",
+   "es": "Reemplazar (todos)",
+   "fr": "Remplacer (tous)",
+   "it": "Sostituisci (tutti)",
+   "ja": "置き換え（すべて）",
+   "ko": "바꾸기 (모두)",
+   "zh": "替换（全部）",
+   "ru": "Заменить (все)",
+   "ar": "استبدال (الكل)"
+  },
+  {
+   "en": "Skip (all)",
+   "es": "Omitir (todos)",
+   "fr": "Ignorer (tous)",
+   "it": "Salta (tutti)",
+   "ja": "スキップ（すべて）",
+   "ko": "건너뛰기 (모두)",
+   "zh": "跳过（全部）",
+   "ru": "Пропустить (все)",
+   "ar": "تخطٍّ (الكل)"
+  },
+  {
+   "en": "Keep duplicate",
+   "es": "Conservar duplicado",
+   "fr": "Garder le doublon",
+   "it": "Mantieni duplicato",
+   "ja": "複製を残す",
+   "ko": "복제본 유지",
+   "zh": "保留副本",
+   "ru": "Сохранить копию",
+   "ar": "الاحتفاظ بنسخة مكررة"
+  },
+  {
+   "en": "Keep duplicates (all)",
+   "es": "Conservar duplicados (todos)",
+   "fr": "Garder les doublons (tous)",
+   "it": "Mantieni duplicati (tutti)",
+   "ja": "複製を残す（すべて）",
+   "ko": "복제본 유지 (모두)",
+   "zh": "保留副本（全部）",
+   "ru": "Сохранить копии (все)",
+   "ar": "الاحتفاظ بنسخ مكررة (الكل)"
+  },
+  {
+   "en": "The drive was removed",
+   "es": "Se quitó la unidad",
+   "fr": "Le lecteur a été retiré",
+   "it": "L'unità è stata rimossa",
+   "ja": "ドライブが取り外されました",
+   "ko": "드라이브가 제거되었습니다",
+   "zh": "驱动器已移除",
+   "ru": "Диск отключён",
+   "ar": "أُزيل المحرك"
   }
  ]
 }

@@ -20,6 +20,10 @@ void
 websrv_stop(void) {
 }
 
+void
+websrv_join(void) {
+}
+
 int
 websrv_running(void) {
   return 0;

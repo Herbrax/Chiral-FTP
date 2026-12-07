@@ -1037,7 +1037,7 @@ void page_settings(float x, float y, float w) {
   if(chooser(rx - cw, yy + (rh - P(36)) / 2, cw, Settings::policy_name(s.policy))) {
     Menu *m = new Menu;
     m->title = tr("When the file already exists");
-    const int order[4] = {POLICY_RESUME, POLICY_OVERWRITE, POLICY_SKIP, POLICY_RENAME};
+    const int order[5] = {POLICY_ASK, POLICY_RESUME, POLICY_OVERWRITE, POLICY_SKIP, POLICY_RENAME};
     for(int p : order) {
       m->items.push_back({Settings::policy_name(p), [p] {
         settings_t t = settings_get();

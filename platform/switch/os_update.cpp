@@ -163,7 +163,13 @@ namespace update {
 namespace os {
 
 const char *platform_key() {
+  /* latest_version.json's keys: a Switch 2 must be offered its own build,
+     never the Switch's chiral-ftp.nro. */
+#if defined(__SWITCH2__)
+  return "switch2";
+#else
   return "switch";
+#endif
 }
 
 const char *build_key() {

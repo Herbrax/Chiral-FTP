@@ -45,9 +45,11 @@ extern "C" {
    server; elsewhere these are nothing. */
 #if CHIRAL_HAS_SFTPD
 #define SFTPD_STOP() sftpd_stop()
+#define SFTPD_JOIN() sftpd_join()
 #define SFTPD_RUNNING() sftpd_running()
 #else
 #define SFTPD_STOP() ((void)0)
+#define SFTPD_JOIN() ((void)0)
 #define SFTPD_RUNNING() 0
 #endif
 
@@ -228,11 +230,20 @@ int main(int argc, char **argv) {
     backend::pump(50);
   }
   if(still_up()) {
-    /* Not worth hanging on a thread that will not come back: say so, and
-       let the exit happen anyway. */
     startup_trace("A server did not stop in time (ftp %d, sftp %d, web %d, quick connect %d, transfers %d)",
                   ftpd_running(), SFTPD_RUNNING(), websrv_running(), discovery_running(), queue_workers());
   }
+  /* The stops above only ASK -- some may be called from a server thread, where
+     joining would deadlock. Now, on the exit thread, JOIN each server thread so
+     none is still alive when the destructors below tear down the state it reads,
+     and (the real bug) so none lingers into the process hbloader reuses for the
+     next launch -- a detached thread still winding down there corrupts the new
+     launch's heap and crashes it on reopen. The pump loop above already let them
+     wind down, so these joins return promptly. */
+  ftpd_join();
+  SFTPD_JOIN();
+  websrv_join();
+  discovery_join();
   session_disconnect();
 
   /* Then the threads that outlive everything else.

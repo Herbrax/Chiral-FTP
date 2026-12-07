@@ -14,7 +14,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 version="${VERSION:?set VERSION}"
-platform="${1:?usage: make-release.sh <switch|ps5|mac|linux|windows|android>}"
+platform="${1:?usage: make-release.sh <switch|switch2|ps5|mac|linux|windows|android>}"
 out="$root/release"
 mkdir -p "$out"
 
@@ -25,6 +25,13 @@ case "$platform" in
     [[ -f "$root/dist/chiral-ftp/chiral-ftp.nro" ]] || {
       echo "missing dist/chiral-ftp/chiral-ftp.nro; run make PLATFORM=switch" >&2; exit 1; }
     cp "$root/dist/chiral-ftp/chiral-ftp.nro" "$out/chiral-ftp.nro"
+    ;;
+  switch2)
+    # The Switch 2's .nro (make PLATFORM=switch2): a name of its own beside
+    # the Switch's, unversioned for the same reason.
+    [[ -f "$root/dist/chiral-ftp-switch2/chiral-ftp-switch2.nro" ]] || {
+      echo "missing dist/chiral-ftp-switch2/chiral-ftp-switch2.nro; run make PLATFORM=switch2" >&2; exit 1; }
+    cp "$root/dist/chiral-ftp-switch2/chiral-ftp-switch2.nro" "$out/chiral-ftp-switch2.nro"
     ;;
   ps5)
     # The zip the PS5 build made: it stores every mode as 777, which the
@@ -70,7 +77,7 @@ case "$platform" in
 esac
 
 files=()
-for f in "chiral-ftp-ps5-$version.zip" chiral-ftp.nro "chiral-ftp-$version-android.apk" $(cd "$out" && ls chiral-ftp-"$version"-*.AppImage chiral-ftp-"$version"-windows-*.exe 2>/dev/null); do
+for f in "chiral-ftp-ps5-$version.zip" chiral-ftp.nro chiral-ftp-switch2.nro "chiral-ftp-$version-android.apk" $(cd "$out" && ls chiral-ftp-"$version"-*.AppImage chiral-ftp-"$version"-windows-*.exe 2>/dev/null); do
   [[ -f "$out/$f" ]] && files+=("$f")
 done
 # The Mac app is a folder: its checksum is the program inside it.

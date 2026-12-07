@@ -830,6 +830,50 @@ void text_clip(float x, float y, float size, ImU32 col, const char *t, float max
   dl()->AddText(f, size, ImVec2(x + w, y), col, "...");
 }
 
+namespace {
+// text_scroll's one line: which text, since when, when it was last drawn
+// and in which frame, and when it is done.
+std::string g_scroll_text;
+std::uint64_t g_scroll_from, g_scroll_drawn, g_scroll_until;
+int g_scroll_frame = -1;
+}  // namespace
+
+void text_scroll(float x, float y, float size, ImU32 col, const char *t, float max_w, bool bold) {
+  ImFont *f = pick(bold);
+  const float over = f->CalcTextSizeA(size, FLT_MAX, 0, t).x - max_w;
+  if(over <= 0) {
+    dl()->AddText(f, size, ImVec2(x, y), col, t);
+    return;
+  }
+  const std::uint64_t now = backend::ticks_ms();
+  const std::uint64_t pause = 1500, travel = (std::uint64_t)(over * 1000 / (size * 2.5f)) + 1;
+  const std::uint64_t round = pause + travel + pause;
+  // Another line, or this one again after a frame without it: from the start.
+  const int frame = ImGui::GetFrameCount();
+  if(g_scroll_text != t || g_scroll_frame < frame - 1) {
+    g_scroll_text = t;
+    g_scroll_from = now;
+    g_scroll_until = now + 3 * round;
+  }
+  g_scroll_frame = frame;
+  g_scroll_drawn = now;
+  if(now >= g_scroll_until) {
+    text_clip(x, y, size, col, t, max_w, bold);
+    return;
+  }
+  const std::uint64_t at = (now - g_scroll_from) % round;
+  const float shift = at < pause ? 0 : at >= pause + travel ? over : over * (float)(at - pause) / (float)travel;
+  dl()->PushClipRect(ImVec2(x, y - size * 0.25f), ImVec2(x + max_w, y + size * 1.5f), true);
+  dl()->AddText(f, size, ImVec2(x - shift, y), col, t);
+  dl()->PopClipRect();
+}
+
+bool text_scrolling() {
+  // Drawn in the last moments (the row under the cursor still is) and not done.
+  const std::uint64_t now = backend::ticks_ms();
+  return now < g_scroll_until && now - g_scroll_drawn < 500;
+}
+
 void rect(float x, float y, float w, float h, ImU32 col, float rounding) {
   dl()->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), col, rounding);
 }

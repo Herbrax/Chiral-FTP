@@ -18,12 +18,11 @@
       <a href="/index.html">FTP client</a>
     </nav>
     <span class="spacer"></span>
-    <label class="check fm-replace" title="Replace files that already have the same name; otherwise uploads are kept as &quot;name (2)&quot;">
-      <input type="checkbox" id="replace"> Replace existing
-    </label>
     <button class="btn" id="btn-mkdir" type="button">New folder</button>
+    <button class="btn" id="btn-upload-folder" type="button">&#8679; Upload folder</button>
     <button class="btn primary" id="btn-upload" type="button">&#8679; Upload files</button>
     <input type="file" id="file-input" multiple hidden>
+    <input type="file" id="folder-input" webkitdirectory multiple hidden>
   </header>
 
   <div class="fm-path">
@@ -43,7 +42,7 @@
   </div>
 
   <main class="fm-list" id="list" tabindex="0">
-    <div class="fm-drop hidden" id="drop">Drop files to upload them to <b id="drop-target"></b></div>
+    <div class="fm-drop hidden" id="drop">Drop files or folders to upload them to <b id="drop-target"></b></div>
     <table>
       <thead>
         <tr>

@@ -1,7 +1,7 @@
 # The Switch 2 .nro (make PLATFORM=switch2): devkitPro's container with
 # ounce-devkit's libounce added, as ounce-devkit's own Docker image does it.
-# Runs on a push to dev and by hand, with the .nro attached to the run.
-# New Release doesn't build it yet.
+# Runs on a push to dev, by hand, and from New Release, with the .nro
+# attached to the run.
 name: Switch 2
 on:
   workflow_dispatch:

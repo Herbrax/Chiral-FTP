@@ -114,7 +114,7 @@ fi
 # every platform there, so it needs them all, and no newer release to be there.
 has() { grep -qE "$1" "$files/SHA256SUMS"; }
 complete=false
-if has 'chiral-ftp-ps5-.*\.zip$' && has 'chiral-ftp\.nro$' && has '\.apk$' && has '(\.dmg|\.app\.zip)$' &&
+if has 'chiral-ftp-ps5-.*\.zip$' && has 'chiral-ftp\.nro$' && has 'chiral-ftp-switch2\.nro$' && has '\.apk$' && has '(\.dmg|\.app\.zip)$' &&
    has 'windows-x64\.exe$' && has 'x86_64\.AppImage$' && has 'aarch64\.AppImage$'; then
   complete=true
 fi

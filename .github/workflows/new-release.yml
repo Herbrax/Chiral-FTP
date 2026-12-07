@@ -39,6 +39,10 @@ on:
         description: Switch
         type: boolean
         default: false
+      switch2:
+        description: Switch 2
+        type: boolean
+        default: false
       mac:
         description: Mac
         type: boolean
@@ -73,7 +77,7 @@ jobs:
         id: check
         env:
           INPUT_VERSION: ${{ inputs.version }}
-          ANY_PLATFORM: ${{ inputs.ps5 || inputs.switch || inputs.mac || inputs.windows || inputs.linux || inputs.android }}
+          ANY_PLATFORM: ${{ inputs.ps5 || inputs.switch || inputs.switch2 || inputs.mac || inputs.windows || inputs.linux || inputs.android }}
           PUBLISH: ${{ inputs.publish }}
         run: |
           version="${INPUT_VERSION#v}"
@@ -117,6 +121,13 @@ jobs:
     with:
       version: ${{ needs.prepare.outputs.version }}
       ref: ${{ needs.prepare.outputs.ref }}
+  switch2:
+    needs: prepare
+    if: inputs.switch2
+    uses: ./.github/workflows/switch2.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      ref: ${{ needs.prepare.outputs.ref }}
   mac:
     needs: prepare
     if: inputs.mac
@@ -147,7 +158,7 @@ jobs:
       ref: ${{ needs.prepare.outputs.ref }}
     secrets: inherit
   release:
-    needs: [prepare, ps5, switch, mac, windows, linux, android]
+    needs: [prepare, ps5, switch, switch2, mac, windows, linux, android]
     # Platforms not ticked are "skipped", which would otherwise skip this too.
     if: ${{ !cancelled() && needs.prepare.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-24.04

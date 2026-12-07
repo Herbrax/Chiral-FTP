@@ -771,11 +771,11 @@ the banner, which exists because it is the one thing the user can change.
   this app; the 1.2-era build started on the maintainer's Switch 2.
 - **Release:** `make PLATFORM=switch2 release` adds `chiral-ftp-switch2.nro`
   to `release/` with its install steps; `latest_version.json`'s `switch2` key
-  takes it. `.github/workflows/switch2.yml` builds it on a push to `dev` and
-  by hand: devkitPro's `devkita64` image, plus ounce-devkit's `install.sh` at
+  takes it. `.github/workflows/switch2.yml` builds it on a push to `dev`, by
+  hand and for New Release's Switch 2 tick: devkitPro's `devkita64` image, plus ounce-devkit's `install.sh` at
   a pinned commit with its SHA-256 checked (it adds pkg.ouncebrew.org after
   checking the signing key and installs libounce). That's what ounce-devkit's
-  Dockerfile does. New Release has no Switch 2 tick yet. The image is
+  Dockerfile does. The image is
   `:latest`, so its devkitA64 may be newer than the r29.2 the
   `pthread_detach` note above was checked with.
 
@@ -938,7 +938,7 @@ again with another to see it add, then delete both draft and tag.
   `RELEASE_NOTES.md` from the version's CHANGELOG section (pictures get
   absolute raw.githubusercontent.com addresses).
 - **GitHub builds every platform** (`.github/workflows/`: `ps5`, `switch`,
-  `mac`, `windows`, `linux-appimage`, `android`) on a push to `dev` and by
+  `switch2`, `mac`, `windows`, `linux-appimage`, `android`) on a push to `dev` and by
   hand; the files stay on the run. Pushing a tag builds nothing.
 - **Releases come from the New Release workflow** (`new-release.yml`): a
   version, a tick per platform, and optionally "publish straight away"
@@ -954,7 +954,6 @@ again with another to see it add, then delete both draft and tag.
   above `### Install`, and install steps and checksums are rewritten. A PS5 file
   added this way moves the tag by one commit that only changes `contentVersion`.
   Tags from before New Release (v1.1 and older) can't be built from here.
-  The Switch 2 (§4.10) has a workflow (`switch2.yml`) but no tick yet.
 - **"Latest":** only a release with every platform, and no newer one, becomes
   GitHub's latest, because the download page and the PS5 homebrew catalog would
   find the rest missing. It happens by itself when published; publishing a draft

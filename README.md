@@ -517,8 +517,7 @@ libssh2, libssh and libmicrohttpd).
 **Every platform also builds on GitHub Actions**, one workflow each, on every
 push to `dev`; a run's page has its file. **New Release** builds the ticked
 platforms and makes the release, with its notes from
-[CHANGELOG.md](CHANGELOG.md) and its checksums. The Switch 2 has its
-workflow but no tick in New Release yet.
+[CHANGELOG.md](CHANGELOG.md) and its checksums.
 
 The generators are Python 3; if your `python3` is called something else, pass
 it: `make PYTHON=python`. `tools/render-icon.py` regenerates the Switch icon,
